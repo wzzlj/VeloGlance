@@ -493,26 +493,32 @@ module TelemetryBands {
         var iconCy = numY + (rm.hBio / 2);
         var hrZone = session.hrZone;
 
-        // Guard 200+ bpm wide digits so Z5 pill & HR text never collide with center '/'
+        // Derive HR/Cadence width & Z5 pill bounds dynamically from actual center '/' left edge (zero magic-number drift across 4 tiers)
+        var slashX = rm.sx(125);
+        var slashW = dc.getTextWidthInPixels("/", rm.fBio);
+        var slashLeft = slashX - ((slashW + 1) / 2);
+        var hrTextX = rm.sx(37);
+        var pillX = rm.marginX - rm.sx(2);
+        var pillRightPad = rm.sx(5);
+        var pillSlashGap = rm.sx(2);
+        var maxPillW = slashLeft - pillX - pillSlashGap;
+        var maxBioW = slashLeft - hrTextX - pillRightPad - pillSlashGap;
+
         var hrFont = rm.fBio;
         var hrTextY = numY;
         var hrW = dc.getTextWidthInPixels(hrStr, hrFont);
-        var maxBioW = rm.sx(71);
         if (hrW > maxBioW) {
             hrFont = rm.fGrade;
             hrTextY = numY + ((rm.hBio - rm.hGrade) / 2);
             hrW = dc.getTextWidthInPixels(hrStr, hrFont);
         }
 
-        var hrTextX = rm.sx(39);
         if (hrZone == 5) {
-            var pillX = rm.marginX - rm.sx(2);
-            var pillW = (hrTextX - pillX) + hrW + rm.sx(6);
-            var maxPillW = rm.sx(106);
+            var pillW = (hrTextX - pillX) + hrW + pillRightPad;
             if (pillW > maxPillW) { pillW = maxPillW; }
             dc.setColor(LayoutMetrics.HR_Z5_BG, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(pillX, numY - rm.sx(4), pillW, rm.hBio + rm.sx(7), rm.sx(6));
-            VectorIcons.drawHeartIcon(dc, rm.sx(24), iconCy, LayoutMetrics.HR_Z5_FG, LayoutMetrics.HR_Z5_BG, rm);
+            VectorIcons.drawHeartIcon(dc, rm.sx(23), iconCy, LayoutMetrics.HR_Z5_FG, LayoutMetrics.HR_Z5_BG, rm);
             dc.setColor(LayoutMetrics.HR_Z5_FG, Graphics.COLOR_TRANSPARENT);
             dc.drawText(hrTextX, hrTextY, hrFont, hrStr, Graphics.TEXT_JUSTIFY_LEFT);
         } else {
@@ -525,7 +531,7 @@ module TelemetryBands {
 
         // Tall antialiased motorsport diagonal slash '/' from FontBio36 separating HR & Cadence
         dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rm.sx(125), numY, rm.fBio, "/", Graphics.TEXT_JUSTIFY_CENTER);
+        dc.drawText(slashX, numY, rm.fBio, "/", Graphics.TEXT_JUSTIFY_CENTER);
 
         var cadFont = rm.fBio;
         var cadTextY = numY;

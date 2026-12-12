@@ -2,10 +2,10 @@ module: connectiq/
 level: L2
 parent: ../CLAUDE.md
 members:
-  manifest.xml: 应用清单，声明 v2.5.0、7 款现代 Edge 设备（540/840/1040/550/850/1050/1060）、minApiLevel 4.2.0、UserProfile 权限与 eng/zhs/zht
+  manifest.xml: 应用清单，声明 v2.5.1、7 款现代 Edge 设备（540/840/1040/550/850/1050/1060）、minApiLevel 4.2.0、UserProfile 权限与 eng/zhs/zht
   monkey.jungle: 构建配置，启用 typecheck=3，按设备路由 4 档字库与 5 档图标并隔离 resources-zhs 与 resources-zht
   source/: Monkey C 源码、机上三语 Menu2 设置页与 4 档分辨率 VM 单元测试，共 15 个 .mc 文件
-  resources/: 默认英文配置项（含只读原生 FTP/功率区显示）、Tier S（246x322）35x35 启动图标与 9 套 7.5° 赛车斜体 Barlow Bold BMFont 字库
+  resources/: 默认英文配置项（含只读原生 FTP/功率区显示）、Tier S（246x322）35x35 启动图标与 9 套 7.5° 赛车斜体等宽数字 Barlow Bold BMFont 字库
   resources-zhs/: 简体中文设置项字符串覆盖层，键集合与英文资源一致
   resources-zht/: 繁体中文设置项字符串覆盖层，键集合与英文资源一致
   resources-edge-m/: Tier M（Edge 1040，282x470）9 套 1.14x 斜体 BMFont 与 40x40 启动图标

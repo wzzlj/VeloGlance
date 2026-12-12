@@ -105,7 +105,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             }
         }
         var isNativeZones = pe.setCustomPowerZones(rawZones);
-        var zoneStr = (isNativeZones ? "Garmin " : "Auto ") + pe.zoneSummaryStr;
+        // Title already states "Garmin Power Zones (Auto)"; omit redundant "Garmin " prefix to prevent right-edge clipping on Menu2 sublabels
+        var zoneStr = isNativeZones ? pe.zoneSummaryStr : ("Auto " + pe.zoneSummaryStr);
         return [ftpStr, zoneStr] as Array<String>;
     }
 

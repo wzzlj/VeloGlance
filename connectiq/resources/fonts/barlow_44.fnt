@@ -3,14 +3,14 @@ common lineHeight=46 base=44 scaleW=353 scaleH=48 pages=1 packed=0 alphaChnl=0 r
 page id=0 file="barlow_44.png"
 chars count=12
 char id=48 x=2 y=2 width=32 height=44 xoffset=1 yoffset=1 xadvance=34 page=0 chnl=15
-char id=49 x=36 y=2 width=17 height=42 xoffset=1 yoffset=2 xadvance=19 page=0 chnl=15
+char id=49 x=36 y=2 width=17 height=42 xoffset=8 yoffset=2 xadvance=34 page=0 chnl=15
 char id=50 x=55 y=2 width=32 height=43 xoffset=1 yoffset=1 xadvance=34 page=0 chnl=15
 char id=51 x=89 y=2 width=32 height=43 xoffset=1 yoffset=2 xadvance=34 page=0 chnl=15
-char id=52 x=123 y=2 width=33 height=42 xoffset=1 yoffset=2 xadvance=35 page=0 chnl=15
-char id=53 x=158 y=2 width=30 height=43 xoffset=1 yoffset=2 xadvance=32 page=0 chnl=15
-char id=54 x=190 y=2 width=30 height=44 xoffset=1 yoffset=1 xadvance=32 page=0 chnl=15
-char id=55 x=222 y=2 width=30 height=42 xoffset=1 yoffset=2 xadvance=32 page=0 chnl=15
-char id=56 x=254 y=2 width=30 height=44 xoffset=1 yoffset=1 xadvance=32 page=0 chnl=15
-char id=57 x=286 y=2 width=29 height=44 xoffset=1 yoffset=1 xadvance=31 page=0 chnl=15
+char id=52 x=123 y=2 width=33 height=42 xoffset=0 yoffset=2 xadvance=34 page=0 chnl=15
+char id=53 x=158 y=2 width=30 height=43 xoffset=2 yoffset=2 xadvance=34 page=0 chnl=15
+char id=54 x=190 y=2 width=30 height=44 xoffset=2 yoffset=1 xadvance=34 page=0 chnl=15
+char id=55 x=222 y=2 width=30 height=42 xoffset=2 yoffset=2 xadvance=34 page=0 chnl=15
+char id=56 x=254 y=2 width=30 height=44 xoffset=2 yoffset=1 xadvance=34 page=0 chnl=15
+char id=57 x=286 y=2 width=29 height=44 xoffset=2 yoffset=1 xadvance=34 page=0 chnl=15
 char id=46 x=317 y=2 width=10 height=9 xoffset=1 yoffset=35 xadvance=12 page=0 chnl=15
 char id=45 x=329 y=2 width=22 height=8 xoffset=2 yoffset=22 xadvance=26 page=0 chnl=15

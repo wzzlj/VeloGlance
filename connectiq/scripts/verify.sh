@@ -358,27 +358,62 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if f_name in font_advances:
             text_px(f_name, req)
 
-    # 5-Band Extreme Pixel-Budget Invariants scaled identically to RenderMetrics.sx(refPx)
+    # Strict Tabular Figures invariant: all 7 numeric telemetry fonts share exact equal xadvance across '0'..'9'
+    TABULAR_FONTS = (
+        "barlow_68.fnt", "barlow_50.fnt", "barlow_44.fnt", "barlow_36.fnt",
+        "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt",
+    )
+    for tf_name in TABULAR_FONTS:
+        adv_map = font_advances.get(tf_name, {})
+        digit_advs = {adv_map[ord(d)] for d in "0123456789" if ord(d) in adv_map}
+        if len(digit_advs) != 1:
+            fail(f"[{tier_label}] {tf_name} violates tabular numerals invariant: digit xadvance set={sorted(digit_advs)}")
+
+    # 7-Band Extreme X-Axis Pixel-Budget & Zero-Shrink Invariants scaled identically to RenderMetrics.sx(refPx)
     bar_margin_x = sx_for(canvas_w, 9)
     margin_x = sx_for(canvas_w, 12)
     margin_r = canvas_w - margin_x
     pipe_w = 2 if canvas_w >= 380 else 1
 
-    # (1) Bottom bar Metric & Statute Tier-2 worst-case <= maxBarW
-    if "barlow_lbl_13.fnt" in font_advances:
+    # (1) Bottom bar Metric & Statute: standard rides stay in fSubVal; extreme 5-digit ft fits in Tier-2 fLbl
+    if {"barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         max_bar_w = canvas_w - (bar_margin_x * 2) - sx_for(canvas_w, 2)
-        fixed_bot = (
+        fixed_bot_t1 = (
+            sx_for(canvas_w, 11) + sx_for(canvas_w, 8) + sx_for(canvas_w, 12) + (pipe_w * 2)
+            + (sx_for(canvas_w, 2) * 3) + (sx_for(canvas_w, 4) * 4)
+        )
+        for label, d_u, e_u, d_n, a_n, alt_n in [
+            ("Metric century", "km", "m", "144", "2444", "2444"),
+            ("Statute climb", "mi", "ft", "44.4", "4444", "4444"),
+        ]:
+            fw_sub = (
+                fixed_bot_t1 + text_px("barlow_lbl_13.fnt", d_u) + (text_px("barlow_lbl_13.fnt", e_u) * 2)
+                + text_px("barlow_sub_17.fnt", d_n + a_n + alt_n)
+            )
+            if fw_sub > max_bar_w:
+                fail(f"[{tier_label}] Bottom-bar {label} prematurely shrinks fSubVal: {fw_sub}px > {max_bar_w}px")
+
+        fixed_bot_t2 = (
             sx_for(canvas_w, 11) + sx_for(canvas_w, 8) + sx_for(canvas_w, 12) + (pipe_w * 2)
             + (sx_for(canvas_w, 2) * 3) + (sx_for(canvas_w, 3) * 4)
         )
         for label, sample in [("Metric", "999km9999m4500m"), ("Statute", "999mi32800ft14500ft")]:
-            fw = text_px("barlow_lbl_13.fnt", sample) + fixed_bot
+            fw = text_px("barlow_lbl_13.fnt", sample) + fixed_bot_t2
             if fw > max_bar_w:
                 fail(f"[{tier_label}] Bottom-bar {label} extreme width {fw}px > {max_bar_w}px")
 
-    # (2) Top bar 12h+PM & 12h+ Garmin superscript-hour Tier-2 (full-size clock NEVER shrinks)
-    if {"barlow_zone.fnt", "barlow_lbl_13.fnt", "barlow_micro_8.fnt"}.issubset(font_advances):
+    # (2) Top bar: 24h (all <10h rides) stays in fSubVal; 12h+PM & 12h+ extreme fits Tier-2 (full-size clock NEVER shrinks)
+    if {"barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt", "barlow_micro_8.fnt"}.issubset(font_advances):
         usable_top = (margin_r - sx_for(canvas_w, 2)) - margin_x
+        top_24h = (
+            text_px("barlow_zone.fnt", "22:44") + sx_for(canvas_w, 6)
+            + text_px("barlow_micro_8.fnt", "4") + sx_for(canvas_w, 1)
+            + text_px("barlow_sub_17.fnt", "44:44") + (sx_for(canvas_w, 2) * 2)
+            + text_px("barlow_sub_17.fnt", "/") + text_px("barlow_sub_17.fnt", "4:44:44")
+        )
+        if top_24h > usable_top:
+            fail(f"[{tier_label}] Top-bar 24h <10h prematurely shrinks fSubVal: {top_24h}px > {usable_top}px")
+
         top_w = (
             text_px("barlow_zone.fnt", "12:59") + sx_for(canvas_w, 2) + text_px("barlow_micro_8.fnt", "PM")
             + sx_for(canvas_w, 6) + text_px("barlow_micro_8.fnt", "12") + sx_for(canvas_w, 1)
@@ -388,34 +423,80 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if top_w > usable_top:
             fail(f"[{tier_label}] Top-bar 12h+12h+ budget {top_w}px > {usable_top}px")
 
-    # (3) HR Z5 200+ bpm fallback ("204" in barlow_24) stays clear of center '/'
-    if "barlow_24.fnt" in font_advances:
-        hr204_right = sx_for(canvas_w, 39) + text_px("barlow_24.fnt", "204") + sx_for(canvas_w, 6)
-        hr_limit = sx_for(canvas_w, 116)
-        if hr204_right > hr_limit:
-            fail(f"[{tier_label}] HR Z5 204bpm right edge {hr204_right}px > {hr_limit}px")
+    # (3) Band 4 HR & Cadence: ALL 3-digit values (100..240 bpm/rpm) stay full-size barlow_36 with zero Z5 pill clip & zero '/' collision
+    if "barlow_36.fnt" in font_advances:
+        slash_x = sx_for(canvas_w, 125)
+        slash_w = text_px("barlow_36.fnt", "/")
+        slash_left = slash_x - ((slash_w + 1) // 2)
+        slash_right = slash_x + (slash_w // 2)
+        hr_text_x = sx_for(canvas_w, 37)
+        pill_x = margin_x - sx_for(canvas_w, 2)
+        pill_rpad = sx_for(canvas_w, 5)
+        pill_gap = sx_for(canvas_w, 2)
+        max_pill_w = slash_left - pill_x - pill_gap
+        max_bio_w = slash_left - hr_text_x - pill_rpad - pill_gap
+        for val in range(100, 241):
+            w_val = text_px("barlow_36.fnt", str(val))
+            if w_val > max_bio_w:
+                fail(f"[{tier_label}] Band 4 HR/Cad '{val}' ({w_val}px) > dynamic maxBioW ({max_bio_w}px) -> unexpected shrink!")
+                break
+            pill_w = (hr_text_x - pill_x) + w_val + pill_rpad
+            if pill_w > max_pill_w:
+                fail(f"[{tier_label}] Band 4 Z5 pill '{val}' ({pill_w}px) > maxPillW ({max_pill_w}px) -> pill clips right edge!")
+                break
+        # Verify worst-case 3-digit Cadence crank icon stays cleanly clear of center '/'
+        cad_w = text_px("barlow_36.fnt", "144")
+        cad_over = 2 if canvas_w >= 400 else 1
+        cad_x = sx_for(canvas_w, 165)
+        crank_cx = sx_for(canvas_w, 148)
+        if cad_x + cad_w + cad_over > margin_r:
+            cad_x = margin_r - cad_w - cad_over
+            crank_cx = max(cad_x - sx_for(canvas_w, 17), sx_for(canvas_w, 143))
+        crank_left = crank_cx - sx_for(canvas_w, 6) - (sx_for(canvas_w, 2) // 2)
+        if crank_left <= slash_right + 1:
+            fail(f"[{tier_label}] Band 4 3-digit Cadence crank left ({crank_left}px) collides with '/' right ({slash_right}px)")
 
-    # (4) Power Hero 4-digit sprint ("2488" in barlow_50 + overhang + gap + rightCol)
-    if {"barlow_50.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
-        over = 4 if canvas_w >= 480 else (3 if canvas_w >= 400 else 2)
-        hero_w = (
-            text_px("barlow_50.fnt", "2488") + over + sx_for(canvas_w, 8)
-            + max(sx_for(canvas_w, 46), text_px("barlow_lbl_13.fnt", "30s W"))
-        )
+    # (4) Power Hero 3-digit ("888" in barlow_68) & 4-digit sprint ("2488" in barlow_50) never fall back to fSpeed
+    if {"barlow_68.fnt", "barlow_50.fnt", "barlow_zone.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
+        right_col = max(text_px("barlow_zone.fnt", "Z4") + sx_for(canvas_w, 15), sx_for(canvas_w, 46), text_px("barlow_lbl_13.fnt", "30s W"))
         hero_limit = sx_for(canvas_w, 224)
-        if hero_w > hero_limit:
-            fail(f"[{tier_label}] Power Hero 4-digit budget {hero_w}px > {hero_limit}px")
+        over3 = 4 if canvas_w >= 400 else 3 if canvas_w >= 280 else 2
+        hero3_w = text_px("barlow_68.fnt", "444") + over3 + sx_for(canvas_w, 5) + right_col
+        if hero3_w > hero_limit:
+            fail(f"[{tier_label}] Power Hero 3-digit budget {hero3_w}px > {hero_limit}px")
+        over4 = 3 if canvas_w >= 400 else 2
+        hero4_w = text_px("barlow_50.fnt", "2444") + over4 + sx_for(canvas_w, 5) + right_col
+        if hero4_w > hero_limit:
+            fail(f"[{tier_label}] Power Hero 4-digit budget {hero4_w}px > {hero_limit}px")
 
-    # (5) Standard Speed sub-row ("LP 34.2 / AVG 33.8" in sub_17, Tier-1 tighten) stays in fSubVal
+    # (5) Power Sub-Row ("NP 444 | 30s 444 | W' 20%" with W4 red pill) stays in fSubVal
     if {"barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
+        psub_w = (
+            text_px("barlow_lbl_13.fnt", "NP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
+            + (sx_for(canvas_w, 5) * 2) + pipe_w
+            + text_px("barlow_lbl_13.fnt", "30s") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
+            + (sx_for(canvas_w, 5) * 2) + pipe_w
+            + (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")
+        )
+        psub_limit = sx_for(canvas_w, 222)
+        if psub_w > psub_limit:
+            fail(f"[{tier_label}] Power Sub-Row W4 budget {psub_w}px > {psub_limit}px")
+
+    # (6) Speed sub-row ("LP 44.4 / AVG 44.4" in sub_17, Tier-1 tighten) stays in fSubVal & Speed vs Grade never collide
+    if {"barlow_44.fnt", "barlow_24.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         spd_sub_w = (
-            text_px("barlow_lbl_13.fnt", "LP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "34.2")
+            text_px("barlow_lbl_13.fnt", "LP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
             + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
-            + text_px("barlow_lbl_13.fnt", "AVG") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "33.8")
+            + text_px("barlow_lbl_13.fnt", "AVG") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
         )
         spd_limit = sx_for(canvas_w, 161)
         if spd_sub_w > spd_limit:
             fail(f"[{tier_label}] Speed LP/AVG sub-row {spd_sub_w}px > {spd_limit}px")
+        spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
+        grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
+        grd_start = margin_r - sx_for(canvas_w, 2) - grd_w
+        if grd_start - spd_end < sx_for(canvas_w, 4):
+            fail(f"[{tier_label}] Speed '44.4km' vs Grade '-14%' gap too tight ({grd_start - spd_end}px)")
 
 # 3b. Validate exact launcher icon PNG dimensions across all 5 Edge device icon sizes
 EXPECTED_ICONS = [

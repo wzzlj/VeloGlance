@@ -2,15 +2,15 @@ info face="BarlowBoldItalic" size=50 bold=1 italic=1 charset="" unicode=1 stretc
 common lineHeight=52 base=50 scaleW=396 scaleH=54 pages=1 packed=0 alphaChnl=0 redChnl=4 greenChnl=4 blueChnl=4
 page id=0 file="barlow_44.png"
 chars count=12
-char id=48 x=2 y=2 width=35 height=49 xoffset=1 yoffset=2 xadvance=37 page=0 chnl=15
-char id=49 x=39 y=2 width=20 height=48 xoffset=2 yoffset=2 xadvance=24 page=0 chnl=15
+char id=48 x=2 y=2 width=35 height=49 xoffset=1 yoffset=2 xadvance=38 page=0 chnl=15
+char id=49 x=39 y=2 width=20 height=48 xoffset=9 yoffset=2 xadvance=38 page=0 chnl=15
 char id=50 x=61 y=2 width=36 height=48 xoffset=1 yoffset=2 xadvance=38 page=0 chnl=15
 char id=51 x=99 y=2 width=36 height=49 xoffset=1 yoffset=2 xadvance=38 page=0 chnl=15
-char id=52 x=137 y=2 width=37 height=48 xoffset=1 yoffset=2 xadvance=39 page=0 chnl=15
-char id=53 x=176 y=2 width=35 height=49 xoffset=1 yoffset=2 xadvance=37 page=0 chnl=15
-char id=54 x=213 y=2 width=34 height=49 xoffset=1 yoffset=2 xadvance=36 page=0 chnl=15
-char id=55 x=249 y=2 width=33 height=48 xoffset=1 yoffset=2 xadvance=35 page=0 chnl=15
-char id=56 x=284 y=2 width=34 height=50 xoffset=1 yoffset=1 xadvance=36 page=0 chnl=15
-char id=57 x=320 y=2 width=34 height=49 xoffset=1 yoffset=2 xadvance=36 page=0 chnl=15
+char id=52 x=137 y=2 width=37 height=48 xoffset=0 yoffset=2 xadvance=38 page=0 chnl=15
+char id=53 x=176 y=2 width=35 height=49 xoffset=1 yoffset=2 xadvance=38 page=0 chnl=15
+char id=54 x=213 y=2 width=34 height=49 xoffset=2 yoffset=2 xadvance=38 page=0 chnl=15
+char id=55 x=249 y=2 width=33 height=48 xoffset=2 yoffset=2 xadvance=38 page=0 chnl=15
+char id=56 x=284 y=2 width=34 height=50 xoffset=2 yoffset=1 xadvance=38 page=0 chnl=15
+char id=57 x=320 y=2 width=34 height=49 xoffset=2 yoffset=2 xadvance=38 page=0 chnl=15
 char id=46 x=356 y=2 width=11 height=11 xoffset=1 yoffset=39 xadvance=13 page=0 chnl=15
 char id=45 x=369 y=2 width=25 height=8 xoffset=2 yoffset=26 xadvance=29 page=0 chnl=15

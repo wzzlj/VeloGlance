@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 tools/fonts/Barlow-Bold.ttf 与 macOS CoreGraphics/CoreText/ImageIO 框架
-// [OUTPUT]: 生成 4 档分辨率（Edge 540/840、1040、550/850、1050/1060）各 9 套 7.5° 零裁切斜体 Barlow Bold BMFont 与 4 档高清启动图标
+// [OUTPUT]: 生成 4 档分辨率（Edge 540/840、1040、550/850、1050/1060）各 9 套 7.5° 零裁切等宽数字斜体 Barlow Bold BMFont 与 4 档高清启动图标
 // [POS]: connectiq/tools 的多分辨率字体与图标离线构建脚本，供资源更新时执行
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -20,6 +20,7 @@ struct FontSpec {
     let extraTracking: Int
     let slantDeg: Double
     let slashWidth: Double
+    let tabularDigits: Bool
 }
 
 struct TierSpec {
@@ -296,6 +297,9 @@ func generateFont(ttfURL: URL, outDir: URL, spec: FontSpec) {
     let bottomPad = 1
     let lineH = (globalMaxY - globalMinY) + topPad + bottomPad
     let maxDigitH = inked.filter { $0.codePoint >= 48 && $0.codePoint <= 57 }.map { $0.inkH }.max() ?? 0
+    let maxDigitInkW = inked.filter { $0.codePoint >= 48 && $0.codePoint <= 57 }.map { $0.inkW }.max() ?? 0
+    let tabGap = max(1, spec.extraTracking)
+    let tabDigitAdv = maxDigitInkW + tabGap
     let base = min(lineH, max((baselineY - globalMinY) + topPad, maxDigitH))
 
     let pad = 2
@@ -332,7 +336,11 @@ func generateFont(ttfURL: URL, outDir: URL, spec: FontSpec) {
         // Garmin CIQ zero-clip invariant: xoffset >= 0 && (xoffset + width) <= xadvance on every glyph
         let xoff: Int
         let xadv: Int
-        if g.char == "/" {
+        if spec.tabularDigits && g.codePoint >= 48 && g.codePoint <= 57 {
+            // Strict tabular figures (0..9 share identical xadvance, optically centered in cell -> zero horizontal jitter)
+            xadv = tabDigitAdv
+            xoff = max(0, (tabDigitAdv - g.inkW) / 2)
+        } else if g.char == "/" {
             xoff = 1
             xadv = g.inkW + 2
         } else if g.char == "1" {
@@ -481,42 +489,43 @@ func makeTierSpecs(
     bioSlash: Double,
     subSlash: Double,
     largeTrack: Int,
+    bioTrack: Int,
     midTrack: Int,
     lblTrack: Int
 ) -> [FontSpec] {
     return [
-        FontSpec(id: "FontPower68",   name: "barlow_68",     targetCapPx: caps[0], chars: "0123456789-",                        extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0),
-        FontSpec(id: "FontPower50",   name: "barlow_50",     targetCapPx: caps[1], chars: "0123456789-",                        extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0),
-        FontSpec(id: "FontSpeed44",   name: "barlow_44",     targetCapPx: caps[2], chars: "0123456789.-",                       extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0),
-        FontSpec(id: "FontBio36",     name: "barlow_36",     targetCapPx: caps[3], chars: "0123456789-/",                       extraTracking: largeTrack, slantDeg: 7.5, slashWidth: bioSlash),
-        FontSpec(id: "FontGrade24",   name: "barlow_24",     targetCapPx: caps[4], chars: "0123456789.:+-",                     extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0),
-        FontSpec(id: "FontZoneBadge", name: "barlow_zone",   targetCapPx: caps[5], chars: "Z0123456789-:",                      extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0),
-        FontSpec(id: "FontSub17",     name: "barlow_sub_17", targetCapPx: caps[6], chars: "0123456789.:/%+-fhikmptbW' ",        extraTracking: midTrack,   slantDeg: 7.5, slashWidth: subSlash),
-        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-' AGKLNPVWbfhikmpst", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash),
-        FontSpec(id: "FontMicro8",    name: "barlow_micro_8", targetCapPx: caps[8], chars: "0123456789AMP",                     extraTracking: 0,          slantDeg: 7.5, slashWidth: 0.0),
+        FontSpec(id: "FontPower68",   name: "barlow_68",     targetCapPx: caps[0], chars: "0123456789-",                        extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontPower50",   name: "barlow_50",     targetCapPx: caps[1], chars: "0123456789-",                        extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontSpeed44",   name: "barlow_44",     targetCapPx: caps[2], chars: "0123456789.-",                       extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontBio36",     name: "barlow_36",     targetCapPx: caps[3], chars: "0123456789-/",                       extraTracking: bioTrack,   slantDeg: 7.5, slashWidth: bioSlash, tabularDigits: true),
+        FontSpec(id: "FontGrade24",   name: "barlow_24",     targetCapPx: caps[4], chars: "0123456789.:+-",                     extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontZoneBadge", name: "barlow_zone",   targetCapPx: caps[5], chars: "Z0123456789-:",                      extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontSub17",     name: "barlow_sub_17", targetCapPx: caps[6], chars: "0123456789.:/%+-fhikmptbW' ",        extraTracking: midTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: true),
+        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-' AGKLNPVWbfhikmpst", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: false),
+        FontSpec(id: "FontMicro8",    name: "barlow_micro_8", targetCapPx: caps[8], chars: "0123456789AMP",                     extraTracking: 0,          slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: false),
     ]
 }
 
 let tiers: [TierSpec] = [
-    // Tier S (246x322: edge540, edge840) — byte-identical to v2.4.0 reference fonts
+    // Tier S (246x322: edge540, edge840) — strict tabular numerals across all primary & telemetry fonts
     TierSpec(dirName: "resources", writeTierXml: false, specs: makeTierSpecs(
-        caps: [68, 50, 44, 36, 24, 18, 14, 11, 8],
-        bioSlash: 1.4, subSlash: 1.0, largeTrack: 1, midTrack: 1, lblTrack: 0
+        caps: [68, 50, 44, 31, 24, 18, 14, 11, 8],
+        bioSlash: 1.4, subSlash: 1.0, largeTrack: 1, bioTrack: 1, midTrack: 1, lblTrack: 0
     )),
     // Tier M (282x470: edge1040, ~1.14x width scale)
     TierSpec(dirName: "resources-edge-m", writeTierXml: true, specs: makeTierSpecs(
-        caps: [78, 57, 50, 41, 27, 20, 16, 12, 9],
-        bioSlash: 1.6, subSlash: 1.2, largeTrack: 1, midTrack: 1, lblTrack: 0
+        caps: [78, 57, 50, 37, 27, 20, 16, 12, 9],
+        bioSlash: 1.6, subSlash: 1.2, largeTrack: 1, bioTrack: 1, midTrack: 1, lblTrack: 0
     )),
     // Tier L (420x600: edge550, edge850, ~1.69x width scale)
     TierSpec(dirName: "resources-edge-l", writeTierXml: true, specs: makeTierSpecs(
-        caps: [115, 84, 74, 61, 40, 30, 23, 18, 13],
-        bioSlash: 2.4, subSlash: 1.7, largeTrack: 2, midTrack: 1, lblTrack: 0
+        caps: [115, 84, 74, 54, 40, 30, 23, 18, 13],
+        bioSlash: 2.4, subSlash: 1.7, largeTrack: 2, bioTrack: 1, midTrack: 1, lblTrack: 0
     )),
     // Tier XL (480x800: edge1050, edge1060, ~1.93x width scale)
     TierSpec(dirName: "resources-edge-xl", writeTierXml: true, specs: makeTierSpecs(
-        caps: [131, 96, 85, 69, 46, 35, 27, 21, 15],
-        bioSlash: 2.7, subSlash: 2.0, largeTrack: 2, midTrack: 1, lblTrack: 0
+        caps: [131, 96, 85, 62, 46, 35, 27, 21, 15],
+        bioSlash: 2.7, subSlash: 2.0, largeTrack: 2, bioTrack: 1, midTrack: 1, lblTrack: 0
     )),
 ]
 
