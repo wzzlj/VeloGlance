@@ -43,8 +43,11 @@ class RenderMetrics {
     public var is24Hour as Boolean = true;
     public var isStatuteDist as Boolean = false;
     public var isStatuteElev as Boolean = false;
+    public var isStatuteTemp as Boolean = false;
     public var distUnitStr as String = "km";
     public var elevUnitStr as String = "m";
+    public var vamUnitStr as String = "m/h";
+    public var tempUnitStr as String = "°C";
     public var spdCompactUnitStr as String = "km/h";
 
     public var topBarH as Number = 23;
@@ -92,6 +95,8 @@ class RenderMetrics {
     public var wWattLbl as Number = 12;
     public var wDistUnit as Number = 19;
     public var wElevUnit as Number = 12;
+    public var wVamUnit as Number = 26;
+    public var wTempUnit as Number = 15;
 
     // Cached power window unit string ("3s W" / "10s W" / "30s W") & measured width
     private var _cachedWinLabel as String = "";
@@ -146,11 +151,15 @@ class RenderMetrics {
         is24Hour = ds.is24Hour;
         var newStatDist = (ds.distanceUnits == System.UNIT_STATUTE);
         var newStatElev = (ds.elevationUnits == System.UNIT_STATUTE);
-        if (!unitsMeasured || newStatDist != isStatuteDist || newStatElev != isStatuteElev) {
+        var newStatTemp = (ds has :temperatureUnits) ? (ds.temperatureUnits == System.UNIT_STATUTE) : false;
+        if (!unitsMeasured || newStatDist != isStatuteDist || newStatElev != isStatuteElev || newStatTemp != isStatuteTemp) {
             isStatuteDist = newStatDist;
             isStatuteElev = newStatElev;
+            isStatuteTemp = newStatTemp;
             distUnitStr = isStatuteDist ? "mi" : "km";
             elevUnitStr = isStatuteElev ? "ft" : "m";
+            vamUnitStr = isStatuteElev ? "ft/h" : "m/h";
+            tempUnitStr = isStatuteTemp ? "°F" : "°C";
             spdCompactUnitStr = isStatuteDist ? "mph" : "km/h";
             unitsMeasured = false;
         }
@@ -160,6 +169,8 @@ class RenderMetrics {
         if (!unitsMeasured) {
             wDistUnit = dc.getTextWidthInPixels(distUnitStr, fLbl);
             wElevUnit = dc.getTextWidthInPixels(elevUnitStr, fLbl);
+            wVamUnit = dc.getTextWidthInPixels(vamUnitStr, fLbl);
+            wTempUnit = dc.getTextWidthInPixels(tempUnitStr, fLbl);
             unitsMeasured = true;
         }
     }

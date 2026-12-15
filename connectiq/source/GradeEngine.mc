@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang 的数值类型与 Toybox.Math 的平方根运算
-// [OUTPUT]: 导出 GradeEngine 类，提供 25m 距离抽稀滑动窗口坡度估算与抖动/气压跳变防护
+// [OUTPUT]: 导出 GradeEngine 类，提供 25m 距离抽稀滑动窗口坡度估算、30s 滑动 VAM 爬升率与气压跳变防护
 // [POS]: 实时坡度算法引擎，被 TelemetrySession 持有与驱动，无 UI 或 Storage 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -18,11 +18,20 @@ class GradeEngine {
     private const MAX_STEP_ALT_M = 12.0;  // Reject barometer calibration / FIT seek jumps
     private const MAX_GAP_MS = 5000;      // Reset after >5s gap or prolonged low-speed stop to avoid barometer drift
     private const MAX_VALID_GRADE = 25.0;
+    private const VAM_BUF_SIZE = 32;
+    private const VAM_MIN_DT_MS = 5000;
+    private const VAM_MAX_DT_MS = 35000;
+    private const MAX_VALID_VAM = 6000;
 
     private var _distBuf as Array<Float> = new Array<Float>[BUF_SIZE];
     private var _altBuf as Array<Float> = new Array<Float>[BUF_SIZE];
     private var _idx as Number = 0;
     private var _cnt as Number = 0;
+    private var _vamAltBuf as Array<Float> = new Array<Float>[VAM_BUF_SIZE];
+    private var _vamTsBuf as Array<Number> = new Array<Number>[VAM_BUF_SIZE];
+    private var _vamIdx as Number = 0;
+    private var _vamCnt as Number = 0;
+    private var _lastVamSec as Number = -1;
     private var _lastSampledDist as Float? = null;
     private var _lastDist as Float? = null;
     private var _lastAlt as Float? = null;
@@ -30,16 +39,21 @@ class GradeEngine {
     private var _smoothedGrade as Float? = null;
 
     public var gradePercent as Float? = null;
+    public var vamMph as Number? = null; // 30s sliding vertical ascent speed in m/h
 
     function reset() as Void {
         _idx = 0;
         _cnt = 0;
+        _vamIdx = 0;
+        _vamCnt = 0;
+        _lastVamSec = -1;
         _lastSampledDist = null;
         _lastDist = null;
         _lastAlt = null;
         _lastTimerMs = -1;
         _smoothedGrade = null;
         gradePercent = null;
+        vamMph = null;
     }
 
     function update(altitudeM as Float?, distanceM as Float?, speedMps as Float?, timerMs as Number?, isRecording as Boolean) as Void {
@@ -65,6 +79,7 @@ class GradeEngine {
         if (spd < MIN_SPEED_MPS) {
             _smoothedGrade = null;
             gradePercent = null;
+            vamMph = null;
             return;
         }
 
@@ -96,6 +111,7 @@ class GradeEngine {
         // Anchor timestamps & positions AFTER all reset checks so baro-jump ticks never leave a 1-tick blind spot
         if (timerMs != null) {
             _lastTimerMs = timerMs;
+            updateVam(alt, timerMs as Number);
         }
         _lastDist = dist;
         _lastAlt = alt;
@@ -145,6 +161,38 @@ class GradeEngine {
             gradePercent = _smoothedGrade;
         } else {
             gradePercent = null;
+        }
+    }
+
+    // 30-second sliding VAM (Vertical Ascent Meters/hour) using clean barometer altitude samples
+    private function updateVam(alt as Float, tMs as Number) as Void {
+        var curSec = tMs / 1000;
+        if (curSec != _lastVamSec) {
+            _lastVamSec = curSec;
+            _vamAltBuf[_vamIdx] = alt;
+            _vamTsBuf[_vamIdx] = tMs;
+            _vamIdx = (_vamIdx + 1) % VAM_BUF_SIZE;
+            if (_vamCnt < VAM_BUF_SIZE) { _vamCnt += 1; }
+        }
+        var bestDt = 0;
+        var bestAlt = 0.0;
+        for (var i = 0; i < _vamCnt; i += 1) {
+            var dt = tMs - _vamTsBuf[i];
+            if (dt >= VAM_MIN_DT_MS && dt <= VAM_MAX_DT_MS && dt > bestDt) {
+                bestDt = dt;
+                bestAlt = _vamAltBuf[i];
+            }
+        }
+        if (bestDt >= VAM_MIN_DT_MS) {
+            var dAlt = alt - bestAlt;
+            if (dAlt <= 0.0) {
+                vamMph = 0;
+            } else {
+                var v = Math.round((dAlt.toDouble() * 3600000.0d) / bestDt.toDouble()).toNumber();
+                vamMph = (v <= MAX_VALID_VAM) ? v : null;
+            }
+        } else {
+            vamMph = null;
         }
     }
 }

@@ -693,8 +693,8 @@ module SpeedSanityTest {
             logger.error("Expected readNativeProfileStrings() to return live FTP & power zone summaries");
             return false;
         }
-        if (VeloGlanceSettingsMenu.nextInCycle(3, VeloGlanceSettingsMenu.WIN_CHOICES) != 10 ||
-            VeloGlanceSettingsMenu.nextInCycle(30, VeloGlanceSettingsMenu.WIN_CHOICES) != 1 ||
+        if (VeloGlanceSettingsMenu.nextInCycle(3, VeloGlanceSettingsMenu.WIN_CHOICES) != 1 ||
+            VeloGlanceSettingsMenu.nextInCycle(1, VeloGlanceSettingsMenu.WIN_CHOICES) != 3 ||
             VeloGlanceSettingsMenu.nextInCycle(250, VeloGlanceSettingsMenu.CP_CHOICES) != 260) {
             logger.error("Unexpected VeloGlanceSettingsMenu.nextInCycle behavior");
             return false;

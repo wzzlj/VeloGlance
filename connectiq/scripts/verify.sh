@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-38}"
+MIN_TESTS="${MIN_TESTS:-39}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -211,26 +211,40 @@ if settings_xml in parsed_xml:
     for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
-    # Extensible slot contracts in settings.xml: gradeSubSlot (0..2) & powerThirdSlot (0..6)
+    # Exact 12-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option counts)
     prop_types = {el.attrib.get("id", ""): el.attrib.get("type", "") for el in sroot.iter("property")}
-    if prop_types.get("gradeSubSlot") != "number":
-        fail("settings.xml: gradeSubSlot must be declared with type=\"number\"")
-    if prop_types.get("powerThirdSlot") != "number":
-        fail("settings.xml: extensible property powerThirdSlot must be declared with type=\"number\"")
-    grade_entries = set()
-    slot3_entries = set()
+    xml_settings = []
+    list_entries = {}
     for s_el in sroot.iter("setting"):
+        pkey = s_el.attrib.get("propertyKey", "").replace("@Properties.", "")
+        title_id = s_el.attrib.get("title", "").replace("@Strings.", "")
+        xml_settings.append((pkey, title_id))
         cfg = s_el.find("settingConfig")
-        if cfg is None or cfg.attrib.get("type") != "list":
-            continue
-        if s_el.attrib.get("propertyKey") == "@Properties.gradeSubSlot":
-            grade_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
-        elif s_el.attrib.get("propertyKey") == "@Properties.powerThirdSlot":
-            slot3_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
-    if grade_entries != {"0", "1", "2"}:
-        fail(f"settings.xml: gradeSubSlot list setting must expose entries 0/1/2, got {sorted(grade_entries)}")
-    if slot3_entries != {"0", "1", "2", "3", "4", "5", "6"}:
-        fail(f"settings.xml: powerThirdSlot list setting must expose 7 entries 0..6, got {sorted(slot3_entries)}")
+        if cfg is not None and cfg.attrib.get("type") == "list":
+            list_entries[pkey] = [e.attrib.get("value", "") for e in cfg.findall("listEntry")]
+    if list_entries.get("powerWindow") != ["3", "1"]:
+        fail(f"settings.xml: powerWindow must expose only ['3', '1'], got {list_entries.get('powerWindow')}")
+    if list_entries.get("speedSubLeft") != ["0", "1"]:
+        fail(f"settings.xml: speedSubLeft must expose ['0', '1'], got {list_entries.get('speedSubLeft')}")
+    if list_entries.get("gradeSubSlot") != ["0", "1", "2"]:
+        fail(f"settings.xml: gradeSubSlot must expose ['0', '1', '2'], got {list_entries.get('gradeSubSlot')}")
+    for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
+        if list_entries.get(pk) != [str(i) for i in range(10)]:
+            fail(f"settings.xml: {pk} must expose unified 10 entries 0..9, got {list_entries.get(pk)}")
+    for bk in ("bottomMid", "bottomRight"):
+        if list_entries.get(bk) != [str(i) for i in range(6)]:
+            fail(f"settings.xml: {bk} must expose unified 6 entries 0..5, got {list_entries.get(bk)}")
+    menu_mc = connectiq_dir / "source" / "SettingsMenu.mc"
+    if menu_mc.is_file():
+        mtxt = menu_mc.read_text(encoding="utf-8")
+        menu_items = re.findall(
+            r"new\s+WatchUi\.MenuItem\s*\(\s*WatchUi\.loadResource\s*\(\s*Rez\.Strings\.([A-Za-z0-9_]+)\s*\).*?:([A-Za-z0-9_]+)\s*,",
+            mtxt,
+            re.S,
+        )
+        menu_pairs = [(sym, tid) for tid, sym in menu_items]
+        if menu_pairs != xml_settings:
+            fail(f"SettingsMenu.mc <-> settings.xml 1:1 parity mismatch: menu={menu_pairs} != xml={xml_settings}")
 
 prop_ids = set()
 drawable_ids = set()
@@ -276,8 +290,8 @@ REQUIRED_GLYPHS = {
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+-",
     "barlow_zone.fnt": "Z0123456789-:",
-    "barlow_sub_17.fnt": "0123456789.:/%+-abcfhiklmpstAFGIMSTWX' ",
-    "barlow_lbl_13.fnt": "0123456789.:/%+-' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
+    "barlow_sub_17.fnt": "0123456789.:/%+-°abcfhiklmpstAFGIMSTWX' ",
+    "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
 
@@ -510,21 +524,34 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         for s3_name, s3_w in slot3_cases:
             if (psub_prefix + s3_w) > psub_limit:
                 fail(f"[{tier_label}] Power Sub-Row {s3_name} budget {psub_prefix + s3_w}px > {psub_limit}px")
+        # Also verify worst-case 3-widest custom combo (50%-50% | MAX 1444 | 3500 kcal) fits cleanly in Tier-2 fLbl
+        p3_t2 = (
+            text_px("barlow_lbl_13.fnt", "50%-50%")
+            + (sx_for(canvas_w, 4) * 2) + pipe_w
+            + text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "1444")
+            + (sx_for(canvas_w, 4) * 2) + pipe_w
+            + text_px("barlow_lbl_13.fnt", "3500") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "kcal")
+        )
+        if p3_t2 > psub_limit:
+            fail(f"[{tier_label}] Power Sub-Row 3-widest Tier-2 budget {p3_t2}px > {psub_limit}px")
 
-    # (6) Speed sub-row ("LP 44.4 / AVG 44.4"), Speed vs Grade, & Grade Sub-Slot numeric ("12/12") never collide
+    # (6) Speed sub-row ("MAX 44.4 / AVG 44.4"), Speed vs Grade, & Grade Sub-Slot (Gear "2-12" & Weather "-10°C") never collide
     if {"barlow_44.fnt", "barlow_24.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         spd_sub_w = (
-            text_px("barlow_lbl_13.fnt", "LP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
+            text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
             + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
             + text_px("barlow_lbl_13.fnt", "AVG") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
         )
-        spd_limit = sx_for(canvas_w, 161)
+        spd_limit = sx_for(canvas_w, 153)
         if spd_sub_w > spd_limit:
-            fail(f"[{tier_label}] Speed LP/AVG sub-row {spd_sub_w}px > {spd_limit}px")
-        grade_sub_box = margin_r - sx_for(canvas_w, 177)
-        gear_num_w = text_px("barlow_sub_17.fnt", "12/12")
+            fail(f"[{tier_label}] Speed MAX/AVG sub-row {spd_sub_w}px > {spd_limit}px")
+        grade_sub_box = margin_r - sx_for(canvas_w, 168)
+        gear_num_w = text_px("barlow_lbl_13.fnt", "2-12")
         if gear_num_w > grade_sub_box:
-            fail(f"[{tier_label}] Grade Sub-Slot numeric '12/12' ({gear_num_w}px) > box width ({grade_sub_box}px)")
+            fail(f"[{tier_label}] Grade Sub-Slot gear label '2-12' ({gear_num_w}px) > box width ({grade_sub_box}px)")
+        weather_w = (sx_for(canvas_w, 9) * 2) + sx_for(canvas_w, 4) + text_px("barlow_lbl_13.fnt", "-10°C")
+        if weather_w > grade_sub_box:
+            fail(f"[{tier_label}] Grade Sub-Slot weather '-10°C' ({weather_w}px) > box width ({grade_sub_box}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
         grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         grd_start = margin_r - sx_for(canvas_w, 2) - grd_w

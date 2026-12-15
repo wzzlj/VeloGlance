@@ -3,27 +3,38 @@
     <string id="SettingsTitle">VeloGlance Settings</string>
     <string id="FtpTitle">Garmin FTP (Auto, Read-Only)</string>
     <string id="PowerZonesTitle">Garmin Power Zones (Auto)</string>
-    <string id="GradeSubSlotTitle">Grade Sub-Slot</string>
-    <string id="GradeSubSlotWedge">Slope Graphic</string>
-    <string id="GradeSubSlotGearGraphic">Gear Graphic</string>
-    <string id="GradeSubSlotGearNumeric">Gear Numbers</string>
-    <string id="PowerThirdSlotTitle">Power Deck 3rd Slot</string>
-    <string id="PowerThirdSlotWPrime">W' Balance</string>
-    <string id="PowerThirdSlotLr">L/R Balance (50%-50%)</string>
-    <string id="PowerThirdSlotGear">Gear (G 2-9)</string>
-    <string id="PowerThirdSlotIf">Intensity Factor (IF)</string>
-    <string id="PowerThirdSlotTss">Training Stress (TSS)</string>
-    <string id="PowerThirdSlotMax">Max Power (MAX)</string>
-    <string id="PowerThirdSlotCal">Calories (kcal)</string>
-    <string id="CpTitle">Critical Power - CP (0 = FTP)</string>
-    <string id="CpAutoLabel">Auto (= FTP)</string>
-    <string id="WPrimeTitle">W' Capacity (1000–50000 J)</string>
     <string id="PowerModeTitle">Primary Power Window</string>
     <string id="PowerMode3s">3s Average</string>
     <string id="PowerMode1s">Instant (1s)</string>
-    <string id="PowerMode10s">10s Average</string>
-    <string id="PowerMode30s">30s Average</string>
-    <string id="PowerSubSlotTitle">Power Deck Sub-Metric</string>
-    <string id="PowerSubSlotLp">Lap Power (LP)</string>
-    <string id="PowerSubSlot30s">30s Power (30s)</string>
+    <string id="SpeedSubLeftTitle">Speed Sub-Row · Left</string>
+    <string id="SpeedSubLp">Lap Speed (LP)</string>
+    <string id="SpeedSubMax">Max Speed (MAX)</string>
+    <string id="GradeSubSlotTitle">Grade Sub-Slot</string>
+    <string id="GradeSubSlotWedge">Slope Graphic</string>
+    <string id="GradeSubSlotGear">Gear (Graphic + 2-9)</string>
+    <string id="GradeSubSlotWeather">Temp + Wind</string>
+    <string id="PowerSubLeftTitle">Power Sub-Row · Left</string>
+    <string id="PowerSubMidTitle">Power Sub-Row · Mid</string>
+    <string id="PowerSubRightTitle">Power Sub-Row · Right</string>
+    <string id="PSubNp">Normalized Power (NP)</string>
+    <string id="PSubLp">Lap Power (LP)</string>
+    <string id="PSubWPrime">W' Balance (W')</string>
+    <string id="PSub30s">30s Power (30s)</string>
+    <string id="PSubMax">Max Power (MAX)</string>
+    <string id="PSubLr">L/R Balance (50%-50%)</string>
+    <string id="PSubGear">Gear (G 2-9)</string>
+    <string id="PSubIf">Intensity Factor (IF)</string>
+    <string id="PSubTss">Training Stress (TSS)</string>
+    <string id="PSubCal">Calories (kcal)</string>
+    <string id="BottomMidTitle">Bottom · Mid</string>
+    <string id="BottomRightTitle">Bottom · Right</string>
+    <string id="BotAscent">Total Ascent</string>
+    <string id="BotAltitude">Elevation</string>
+    <string id="BotLapAscent">Lap Ascent</string>
+    <string id="BotDescent">Total Descent</string>
+    <string id="BotVam">VAM (m/h)</string>
+    <string id="BotDest">Dist to Dest</string>
+    <string id="CpTitle">Critical Power - CP (0 = FTP)</string>
+    <string id="CpAutoLabel">Auto (= FTP)</string>
+    <string id="WPrimeTitle">W' Capacity (1000–50000 J)</string>
 </strings>

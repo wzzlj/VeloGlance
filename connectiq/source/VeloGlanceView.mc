@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、RenderMetrics、TelemetryBands、PowerDeckRenderer、VectorIcons 与 LayoutMetrics
+// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、RenderMetrics、TelemetryBands、PowerDeckRenderer、BottomBarRenderer、VectorIcons 与 LayoutMetrics
 // [OUTPUT]: 导出 VeloGlanceView 类（WatchUi.DataField 视图壳），面向 Edge 540/840/1040/550/850/1050/1060 扁平调度带级渲染
 // [POS]: connectiq/source 的 DataField 顶层视图壳，由 VeloGlanceApp 实例化并驱动
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -81,6 +81,6 @@ class VeloGlanceView extends WatchUi.DataField {
         PowerDeckRenderer.drawHero(dc, _session, _rm, fg, muted, track, zoneColors, isNight);
         PowerDeckRenderer.drawSubRow(dc, _session, _rm, fg, muted, divCol);
         TelemetryBands.drawHrAndCadence(dc, _session, _rm, fg, muted, divCol, isNight);
-        TelemetryBands.drawBottomTelemetryBar(dc, _session, _rm, fg, muted, divCol);
+        BottomBarRenderer.draw(dc, _session, _rm, fg, muted, divCol);
     }
 }

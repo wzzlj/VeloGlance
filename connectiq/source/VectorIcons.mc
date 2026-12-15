@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
-// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏斜切速度条、心电波形心形、曲柄、里程、爬升、海拔、ClimbPro 坡度楔与电子变速档位图）
+// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔、电变档位图与相对风向罗盘箭头）
 // [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView 与 TelemetryBands 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -185,6 +185,114 @@ module VectorIcons {
         fillTri(dc, x + rm.sx(5), botY, x + rm.sx(9), topY + rm.sx(3), x + rm.sx(12), botY);
     }
 
+    // Lap Ascent icon (9x9px @ 246w upward triangle over lap baseline bar)
+    function drawLapAscentIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
+        var halfH = rm.sx(4);
+        var topY = midY - halfH;
+        var botY = midY + halfH;
+        var barH = rm.sx(1);
+        var triBot = botY - barH - rm.sx(1);
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        fillTri(dc, x + rm.sx(4), topY, x, triBot, x + rm.sx(8), triBot);
+        dc.fillRectangle(x, botY - barH, rm.sx(9), barH);
+    }
+
+    // Total Descent icon (8x8px @ 246w downward solid triangle, mirror of drawAscentIcon)
+    function drawDescentIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
+        var halfH = rm.sx(4);
+        var topY = midY - halfH;
+        var botY = midY + halfH;
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        fillTri(dc, x, topY, x + rm.sx(8), topY, x + rm.sx(4), botY);
+    }
+
+    // VAM vertical climb speed icon (9x9px @ 246w stacked double upward chevrons)
+    function drawVamIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
+        var halfH = rm.sx(4);
+        var topY = midY - halfH;
+        var botY = midY + halfH;
+        var w = rm.sx(8);
+        var cx = x + (w / 2);
+        var pen = (rm.canvasW >= 380) ? 2 : 1;
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pen);
+        dc.drawLine(x, midY, cx, topY);
+        dc.drawLine(cx, topY, x + w, midY);
+        dc.drawLine(x, botY, cx, midY);
+        dc.drawLine(cx, midY, x + w, botY);
+        dc.setPenWidth(1);
+    }
+
+    // Distance-to-Destination finish flag icon (9x9px @ 246w pole + tapered pennant)
+    function drawDestIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
+        var halfH = rm.sx(4);
+        var topY = midY - halfH;
+        var botY = midY + halfH;
+        var poleW = (rm.canvasW >= 380) ? 2 : 1;
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, topY, poleW, botY - topY + 1);
+        fillTri(dc, x + poleW, topY, x + rm.sx(9), topY + rm.sx(2), x + poleW, topY + rm.sx(5));
+    }
+
+    // Rotated relative wind compass arrow (headwind=Red down, tailwind=Green up, crosswind=Blue side, disconnected=muted ring)
+    function drawWindArrowIcon(
+        dc as Graphics.Dc,
+        cx as Number,
+        cy as Number,
+        r as Number,
+        arrowDeg as Number?,
+        windType as Number,
+        isRelative as Boolean,
+        trackCol as Number,
+        mutedCol as Number,
+        isNight as Boolean
+    ) as Void {
+        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(1);
+        dc.drawCircle(cx, cy, r);
+
+        if (arrowDeg == null) {
+            dc.setColor(mutedCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, cy, (r >= 12) ? 2 : 1);
+            return;
+        }
+
+        var col = mutedCol;
+        if (isRelative) {
+            if (windType == EnvironmentEngine.WIND_HEAD) {
+                col = isNight ? LayoutMetrics.NIGHT_WIND_HEAD : LayoutMetrics.DAY_WIND_HEAD;
+            } else if (windType == EnvironmentEngine.WIND_TAIL) {
+                col = isNight ? LayoutMetrics.NIGHT_WIND_TAIL : LayoutMetrics.DAY_WIND_TAIL;
+            } else {
+                col = isNight ? LayoutMetrics.NIGHT_WIND_CROSS : LayoutMetrics.DAY_WIND_CROSS;
+            }
+        }
+
+        // Convert clockwise-from-up degrees to screen-space unit vector (sin, -cos)
+        var rad = ((arrowDeg as Number).toDouble() * Math.PI) / 180.0d;
+        var ux = Math.sin(rad);
+        var uy = -Math.cos(rad);
+        var px = -uy;
+        var py = ux;
+
+        var tipLen = (r - 2).toDouble();
+        var tailLen = (r - 3).toDouble();
+        var wingW = (r.toDouble() * 0.52d);
+        var notchLen = (r.toDouble() * 0.18d);
+
+        var xTip = cx + Math.round(ux * tipLen).toNumber();
+        var yTip = cy + Math.round(uy * tipLen).toNumber();
+        var xWingL = cx + Math.round((-ux * tailLen) + (px * wingW)).toNumber();
+        var yWingL = cy + Math.round((-uy * tailLen) + (py * wingW)).toNumber();
+        var xNotch = cx + Math.round(-ux * notchLen).toNumber();
+        var yNotch = cy + Math.round(-uy * notchLen).toNumber();
+        var xWingR = cx + Math.round((-ux * tailLen) - (px * wingW)).toNumber();
+        var yWingR = cy + Math.round((-uy * tailLen) - (py * wingW)).toNumber();
+
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        fillQuad(dc, xTip, yTip, xWingL, yWingL, xNotch, yNotch, xWingR, yWingR);
+    }
+
     // 7-tier ClimbPro-inspired semantic color mapping for slope wedges
     function getGradeWedgeColor(gv as Float, isNight as Boolean) as Number {
         if (gv <= -1.0) {
@@ -291,24 +399,26 @@ module VectorIcons {
         var capH = rm.sx(18);
         if (maxH < capH) { capH = maxH; }
         var baseMaxH = capH - hiPop;
-        var baseMinH = rm.sx(6);
-        if (baseMaxH < baseMinH + 2) { baseMaxH = baseMinH + 2; }
+        var baseMinH = rm.sx(8);
+        if (baseMaxH < baseMinH + 2) {
+            baseMinH = (baseMaxH > 4) ? (baseMaxH - 2) : 2;
+        }
 
         var gapFR = rm.sx(4);
-        var fBarW = rm.sx(4);
+        var fBarW = rm.sx(5);
         var fGap = rm.sx(2);
         var fTotalW = (fMax * fBarW) + ((fMax - 1) * fGap);
         var rAvail = availW - fTotalW - gapFR;
         if (rAvail < rMax) { return; }
 
-        var rGap = (rAvail >= 70) ? 2 : 1;
+        var rGap = (rAvail >= 76) ? 2 : 1;
         var rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
         if (rBarW < 1) {
             rGap = 1;
             rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
             if (rBarW < 1) { rBarW = 1; }
         }
-        var maxRBarW = rm.sx(3);
+        var maxRBarW = rm.sx(4);
         if (rBarW > maxRBarW) { rBarW = maxRBarW; }
         var rTotalW = (rMax * rBarW) + ((rMax - 1) * rGap);
 

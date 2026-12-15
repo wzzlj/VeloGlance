@@ -185,26 +185,32 @@ module TelemetryBands {
             var spdStr = (dispSpd != null) ? (spdNum + rm.spdCompactUnitStr) : "--";
             var hrStr = (session.hrVal != null) ? (hrNum + "bpm") : "--";
             var slot3Str = "";
-            var s3 = session.powerThirdSlot;
-            if (s3 == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
+            var s3 = session.powerSubRight;
+            if (s3 == TelemetrySession.PSUB_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
                 slot3Str = "W'" + (session.wPrimePct as Number).format("%d") + "%";
-            } else if (s3 == TelemetrySession.SLOT3_LR_BALANCE && session.lrLeftPct != null && session.lrRightPct != null) {
+            } else if (s3 == TelemetrySession.PSUB_LR && session.lrLeftPct != null && session.lrRightPct != null) {
                 slot3Str = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
-            } else if (s3 == TelemetrySession.SLOT3_GEAR && session.rearGearIdx != null) {
+            } else if (s3 == TelemetrySession.PSUB_GEAR && session.rearGearIdx != null) {
                 if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
                     slot3Str = "G" + (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
                 } else {
                     var rMaxC = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
                     slot3Str = "G" + (session.rearGearIdx as Number).format("%d") + "/" + rMaxC.format("%d");
                 }
-            } else if (s3 == TelemetrySession.SLOT3_IF && session.intensityFactor != null) {
+            } else if (s3 == TelemetrySession.PSUB_IF && session.intensityFactor != null) {
                 slot3Str = "IF" + (session.intensityFactor as Float).format("%.2f");
-            } else if (s3 == TelemetrySession.SLOT3_TSS && session.tssVal != null) {
+            } else if (s3 == TelemetrySession.PSUB_TSS && session.tssVal != null) {
                 slot3Str = "TSS" + (session.tssVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.SLOT3_MAX_POWER && session.maxPowerVal != null) {
+            } else if (s3 == TelemetrySession.PSUB_MAX && session.maxPowerVal != null) {
                 slot3Str = "MAX" + (session.maxPowerVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.SLOT3_CALORIES && session.caloriesVal != null) {
+            } else if (s3 == TelemetrySession.PSUB_CAL && session.caloriesVal != null) {
                 slot3Str = (session.caloriesVal as Number).format("%d") + "kcal";
+            } else if (s3 == TelemetrySession.PSUB_NP && session.npVal != null) {
+                slot3Str = "NP" + (session.npVal as Number).format("%d");
+            } else if (s3 == TelemetrySession.PSUB_LP && session.lapAvgPower != null) {
+                slot3Str = "LP" + (session.lapAvgPower as Number).format("%d");
+            } else if (s3 == TelemetrySession.PSUB_30S && session.power30s != null) {
+                slot3Str = "30s" + (session.power30s as Number).format("%d");
             }
             var footer = spdStr + " / " + hrStr + ((slot3Str.length() > 0) ? (" / " + slot3Str) : "");
             var fFont = rm.fSubVal;
@@ -330,39 +336,42 @@ module TelemetryBands {
         dc.drawText(unitX, unitBotY - rm.bLbl - rm.sx(1), rm.fLbl, rm.distUnitStr, Graphics.TEXT_JUSTIFY_LEFT);
         dc.drawText(unitX, unitBotY, rm.fLbl, "/h", Graphics.TEXT_JUSTIFY_LEFT);
 
-        var lapStr = formatSpeed(toDisplaySpeed(session.lapAvgSpeedKmh, rm.isStatuteDist));
+        var isMaxLeft = (session.speedSubLeft == TelemetrySession.SPEED_LEFT_MAX);
+        var leftLbl = isMaxLeft ? "MAX" : "LP";
+        var wLeftLbl = isMaxLeft ? rm.wMaxMicro : rm.wLpMicro;
+        var leftSpdStr = formatSpeed(toDisplaySpeed(isMaxLeft ? session.maxSpeedKmh : session.lapAvgSpeedKmh, rm.isStatuteDist));
         var avgStr = formatSpeed(toDisplaySpeed(session.avgSpeedKmh, rm.isStatuteDist));
         var sFont = rm.fSubVal;
         var sBase = rm.bSubVal;
-        var lapValW = dc.getTextWidthInPixels(lapStr, sFont);
+        var leftValW = dc.getTextWidthInPixels(leftSpdStr, sFont);
         var avgValW = dc.getTextWidthInPixels(avgStr, sFont);
         var sepGap = rm.sx(5);
         var lblGap = rm.sx(3);
-        var rowTotalW = rm.wLpMicro + lblGap + lapValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
+        var rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
 
-        // Tier 1 tighten keeps standard 4-char speeds crisp in fSubVal with generous gap before wedge
-        if (rowTotalW > rm.sx(158)) {
+        // Tier 1 tighten keeps standard 4-char speeds crisp in fSubVal with generous gap before Grade Sub-Slot
+        if (rowTotalW > rm.sx(150)) {
             sepGap = rm.sx(2);
             lblGap = rm.sx(2);
-            rowTotalW = rm.wLpMicro + lblGap + lapValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
+            rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
         }
-        if (rowTotalW > rm.sx(161)) {
+        if (rowTotalW > rm.sx(153)) {
             sFont = rm.fLbl;
             sBase = rm.bLbl;
             sepGap = rm.sx(2);
             lblGap = rm.sx(2);
-            lapValW = dc.getTextWidthInPixels(lapStr, sFont);
+            leftValW = dc.getTextWidthInPixels(leftSpdStr, sFont);
         }
 
         var lblY = rm.spdSubY + sBase - rm.bLbl;
         var rx = rm.marginX;
 
         dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rx, lblY, rm.fLbl, "LP", Graphics.TEXT_JUSTIFY_LEFT);
-        rx += rm.wLpMicro + lblGap;
+        dc.drawText(rx, lblY, rm.fLbl, leftLbl, Graphics.TEXT_JUSTIFY_LEFT);
+        rx += wLeftLbl + lblGap;
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rx, rm.spdSubY, sFont, lapStr, Graphics.TEXT_JUSTIFY_LEFT);
-        rx += lapValW + sepGap;
+        dc.drawText(rx, rm.spdSubY, sFont, leftSpdStr, Graphics.TEXT_JUSTIFY_LEFT);
+        rx += leftValW + sepGap;
 
         dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
         dc.drawText(rx, lblY, rm.fLbl, "/", Graphics.TEXT_JUSTIFY_LEFT);
@@ -410,44 +419,93 @@ module TelemetryBands {
         dc.drawText(gStartX + numW + gOver + gPad, gNumY + (rm.hGrade - gPad) - rm.bLbl, rm.fLbl, "%", Graphics.TEXT_JUSTIFY_LEFT);
 
         var wedgeBaseY = rm.spdSubY + rm.bSubVal;
-        var subBoxL = rm.sx(177);
-        var subMaxH = wedgeBaseY - (gNumY + rm.hGrade) - rm.sx(5);
         var gSubMode = session.gradeSubSlot;
-        if (gSubMode == TelemetrySession.GRADE_SUB_GEAR_GRAPHIC) {
+        if (gSubMode == TelemetrySession.GRADE_SUB_GEAR) {
+            // Expanded 66px box: bold full-width gear graphic above + "2-9" bottom-aligned flush with LP/AVG baseline
+            var gearBoxL = rm.sx(168);
+            var numY = wedgeBaseY - rm.bLbl;
+            var gearBotY = numY - rm.sx(3);
+            var gearMaxH = gearBotY - (gNumY + rm.hGrade) - rm.sx(4);
             VectorIcons.drawGearGraphic(
                 dc,
                 session.frontGearIdx,
                 session.frontGearMax,
                 session.rearGearIdx,
                 session.rearGearMax,
-                subBoxL,
+                gearBoxL,
                 rm.marginRight,
-                wedgeBaseY,
-                subMaxH,
+                gearBotY,
+                gearMaxH,
                 track,
                 isNight,
                 rm
             );
-        } else if (gSubMode == TelemetrySession.GRADE_SUB_GEAR_NUMERIC) {
             var hasRear = (session.rearGearIdx != null);
-            var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-            var rearStr = hasRear ? ((session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d")) : "--";
-            if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                var fMax = (session.frontGearMax != null) ? (session.frontGearMax as Number) : 2;
-                var frontStr = (session.frontGearIdx as Number).format("%d") + "/" + fMax.format("%d");
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(rm.marginRight, rm.spdSubY - rm.bLbl - rm.sx(2), rm.fLbl, frontStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            var gearStr = "--";
+            if (hasRear) {
+                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                    gearStr = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
+                } else {
+                    var rMaxG = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+                    gearStr = (session.rearGearIdx as Number).format("%d") + "/" + rMaxG.format("%d");
+                }
             }
             dc.setColor(hasRear ? fg : muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(rm.marginRight, rm.spdSubY, rm.fSubVal, rearStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.drawText((gearBoxL + rm.marginRight) / 2, numY, rm.fLbl, gearStr, Graphics.TEXT_JUSTIFY_CENTER);
+        } else if (gSubMode == TelemetrySession.GRADE_SUB_WEATHER) {
+            // Expanded 66px box: left relative wind compass arrow + right ambient temperature (°C / °F) flush with LP/AVG
+            var wBoxL = rm.sx(168);
+            var windR = rm.sx(9);
+            var windCx = wBoxL + windR + rm.sx(1);
+            var windCy = wedgeBaseY - windR;
+            VectorIcons.drawWindArrowIcon(
+                dc,
+                windCx,
+                windCy,
+                windR,
+                session.windArrowDeg,
+                session.windType,
+                session.windIsRelative,
+                track,
+                muted,
+                isNight
+            );
+            var hasTemp = (session.weatherTempC != null);
+            var tNumStr = "--";
+            if (hasTemp) {
+                var tc = session.weatherTempC as Float;
+                var tDisp = rm.isStatuteTemp ? ((tc * 1.8) + 32.0) : tc;
+                tNumStr = Math.round(tDisp).toNumber().format("%d");
+            }
+            var tFont = rm.fSubVal;
+            var tBase = rm.bSubVal;
+            var tNumW = dc.getTextWidthInPixels(tNumStr, tFont);
+            var tAvail = rm.marginRight - (windCx + windR + rm.sx(3));
+            var tUnitW = hasTemp ? rm.wTempUnit : 0;
+            if ((tNumW + tUnitW) > tAvail) {
+                tFont = rm.fLbl;
+                tBase = rm.bLbl;
+                tNumW = dc.getTextWidthInPixels(tNumStr, tFont);
+            }
+            var tY = wedgeBaseY - tBase;
+            var uY = wedgeBaseY - rm.bLbl;
+            if (hasTemp) {
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(rm.marginRight, uY, rm.fLbl, rm.tempUnitStr, Graphics.TEXT_JUSTIFY_RIGHT);
+                dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(rm.marginRight - tUnitW, tY, tFont, tNumStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            } else {
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(rm.marginRight, tY, tFont, tNumStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            }
         } else {
             VectorIcons.drawGradeWedge(
                 dc,
                 session.gradeVal,
-                subBoxL,
+                rm.sx(177),
                 rm.marginRight,
                 wedgeBaseY,
-                subMaxH,
+                wedgeBaseY - (gNumY + rm.hGrade) - rm.sx(5),
                 rm.sx(3),
                 track,
                 isNight
@@ -605,107 +663,5 @@ module TelemetryBands {
         VectorIcons.drawCrankIcon(dc, crankCx, iconCy, muted, rm);
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cadX, cadTextY, cadFont, cadStr, Graphics.TEXT_JUSTIFY_LEFT);
-    }
-
-    // 5. Bottom 3-Icon Telemetry Bar: [Route] 4.6km | [▲] 257m | [⛰] 240m (or mi / ft)
-    function drawBottomTelemetryBar(
-        dc as Graphics.Dc,
-        session as TelemetrySession,
-        rm as RenderMetrics,
-        fg as Number,
-        muted as Number,
-        divCol as Number
-    ) as Void {
-        var distVal = toDisplayDist(session.distanceKm, rm.isStatuteDist);
-        var distNum = "--";
-        if (distVal != null) {
-            var dv = distVal as Float;
-            distNum = (dv >= 99.95) ? Math.round(dv).toNumber().format("%d") : dv.format("%.1f");
-        }
-        var dispAsc = toDisplayElev(session.ascentM, rm.isStatuteElev);
-        var dispAlt = toDisplayElev(session.altitudeM, rm.isStatuteElev);
-        var ascNum = (dispAsc != null) ? (dispAsc as Number).format("%d") : "--";
-        var altNum = (dispAlt != null) ? (dispAlt as Number).format("%d") : "--";
-
-        var bFont = rm.fSubVal;
-        var bBase = rm.bSubVal;
-        var iconGap = rm.sx(3);
-        var sepPad = rm.sx(6);
-        var wDistIco = rm.sx(11);
-        var wAscIco = rm.sx(8);
-        var wAltIco = rm.sx(12);
-        var pipeW = (rm.canvasW >= 380) ? 2 : 1;
-        var icoAndPipes = wDistIco + wAscIco + wAltIco + (pipeW * 2);
-        var unitsW = rm.wDistUnit + (rm.wElevUnit * 2);
-        var maxBarW = rm.canvasW - (rm.barMarginX * 2) - rm.sx(2);
-
-        var distW = dc.getTextWidthInPixels(distNum, bFont);
-        var ascW = dc.getTextWidthInPixels(ascNum, bFont);
-        var altW = dc.getTextWidthInPixels(altNum, bFont);
-        var totalW = icoAndPipes + unitsW + (iconGap * 3) + distW + ascW + altW + (sepPad * 4);
-
-        // Tier 1 condense: tighten gaps cleanly
-        if (totalW > maxBarW) {
-            iconGap = rm.sx(2);
-            sepPad = rm.sx(4);
-            totalW = icoAndPipes + unitsW + (iconGap * 3) + distW + ascW + altW + (sepPad * 4);
-        }
-        // Tier 2 condense: step numbers down to italic FontLbl13 (zero collision even in extreme Statute ft)
-        if (totalW > maxBarW) {
-            bFont = rm.fLbl;
-            bBase = rm.bLbl;
-            iconGap = rm.sx(2);
-            sepPad = rm.sx(3);
-            distW = dc.getTextWidthInPixels(distNum, bFont);
-            ascW = dc.getTextWidthInPixels(ascNum, bFont);
-            altW = dc.getTextWidthInPixels(altNum, bFont);
-            totalW = icoAndPipes + unitsW + (iconGap * 3) + distW + ascW + altW + (sepPad * 4);
-        }
-
-        var y = rm.bottomY + ((rm.bSubVal - bBase) / 2);
-        var uY = y + bBase - rm.bLbl;
-        var iconMidY = y + (bBase / 2) + rm.sx(1);
-        var x = rm.centerX - (totalW / 2);
-        if (x < rm.barMarginX) { x = rm.barMarginX; }
-        var pipeTop = y + rm.sx(2);
-        var pipeBot = y + bBase - rm.sx(1);
-
-        VectorIcons.drawDistIcon(dc, x, iconMidY, muted, rm);
-        x += wDistIco + iconGap;
-        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, bFont, distNum, Graphics.TEXT_JUSTIFY_LEFT);
-        x += distW;
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, uY, rm.fLbl, rm.distUnitStr, Graphics.TEXT_JUSTIFY_LEFT);
-        x += rm.wDistUnit + sepPad;
-
-        dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(pipeW);
-        dc.drawLine(x, pipeTop, x, pipeBot);
-        dc.setPenWidth(1);
-        x += pipeW + sepPad;
-
-        VectorIcons.drawAscentIcon(dc, x, iconMidY, muted, rm);
-        x += wAscIco + iconGap;
-        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, bFont, ascNum, Graphics.TEXT_JUSTIFY_LEFT);
-        x += ascW;
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, uY, rm.fLbl, rm.elevUnitStr, Graphics.TEXT_JUSTIFY_LEFT);
-        x += rm.wElevUnit + sepPad;
-
-        dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(pipeW);
-        dc.drawLine(x, pipeTop, x, pipeBot);
-        dc.setPenWidth(1);
-        x += pipeW + sepPad;
-
-        VectorIcons.drawAltitudeIcon(dc, x, iconMidY, muted, rm);
-        x += wAltIco + iconGap;
-        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, y, bFont, altNum, Graphics.TEXT_JUSTIFY_LEFT);
-        x += altW;
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, uY, rm.fLbl, rm.elevUnitStr, Graphics.TEXT_JUSTIFY_LEFT);
     }
 }

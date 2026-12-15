@@ -48,6 +48,14 @@ module LayoutMetrics {
     const DAY_GEAR_ACTIVE = 0x0055AA;
     const NIGHT_GEAR_ACTIVE = 0x55AAFF;
 
+    // Relative wind semantic arrow colors (Headwind Red, Tailwind Green, Crosswind Blue — pure 64-color channels)
+    const DAY_WIND_HEAD = 0xFF0000;
+    const DAY_WIND_TAIL = 0x00AA00;
+    const DAY_WIND_CROSS = 0x0055AA;
+    const NIGHT_WIND_HEAD = 0xFF5555;
+    const NIGHT_WIND_TAIL = 0x55FF55;
+    const NIGHT_WIND_CROSS = 0x55AAFF;
+
     // ClimbPro-inspired semantic grade wedge colors (Day — exact 64-color MIP channels)
     const DAY_GRADE_FLAT  = 0x555555; // |g| < 1%
     const DAY_GRADE_DOWN  = 0x0055AA; // Downhill <= -1%

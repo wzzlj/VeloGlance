@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang、TelemetrySession、RenderMetrics 响应式度量与 LayoutMetrics 调色板常量
-// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与 7 项可扩展右槽 drawSubRow），严控 DataField VM 栈深度
+// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与三槽统一 10 项 drawSubRow），严控 DataField VM 栈深度
 // [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度，并向 TelemetryBands 提供堆叠条绘制
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -7,10 +7,14 @@ import Toybox.Graphics;
 import Toybox.Lang;
 
 module PowerDeckRenderer {
-    // Reusable scratch buffers for zero-allocation 6-zone bar width allocation
+    // Reusable scratch buffers for zero-allocation 6-zone bar width allocation & 3-slot sub-row descriptors
     var _barEff as Array<Number> = [0, 0, 0, 0, 0, 0];
     var _barRems as Array<Number> = [0, 0, 0, 0, 0, 0];
     var _barWidths as Array<Number> = [0, 0, 0, 0, 0, 0];
+    // Slot descriptor tuple: [0]=lbl, [1]=lblW, [2]=val, [3]=suf, [4]=sufW, [5]=alert, [6]=stale
+    var _slot0 as Array<Object> = ["", 0, "--", "", 0, false, false];
+    var _slot1 as Array<Object> = ["", 0, "--", "", 0, false, false];
+    var _slot2 as Array<Object> = ["", 0, "--", "", 0, false, false];
 
     // Allocates exact integer pixel widths summing to totalW (0 if no active/ridden zones yet).
     // Guarantees >=3px for ridden inactive zones and >=12px (8px on narrow compact) for the active zone.
@@ -269,7 +273,133 @@ module PowerDeckRenderer {
         dc.drawText(rightColCx, unitY, rm.fLbl, rm.winUnitStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // 3b. Power Sub-Row: single-line vertical-pipe telemetry "NP 192 | LP 256 | <Slot 3>" (7 extensible right-slot modes)
+    // Resolves any of the 10 unified Power Sub-Row metrics into a pre-allocated scratch descriptor (0 heap allocs)
+    function fillSubSlot(
+        mode as Number,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        out as Array<Object>
+    ) as Void {
+        out[0] = "";
+        out[1] = 0;
+        out[2] = "--";
+        out[3] = "";
+        out[4] = 0;
+        out[5] = false;
+        out[6] = false;
+
+        if (mode == TelemetrySession.PSUB_LP) {
+            out[0] = "LP";
+            out[1] = rm.wLpMicro;
+            out[2] = (session.lapAvgPower != null) ? (session.lapAvgPower as Number).format("%d") : "--";
+        } else if (mode == TelemetrySession.PSUB_WPRIME) {
+            out[0] = "W'";
+            out[1] = rm.wWPrimeMicro;
+            out[2] = (session.wPrimePct != null) ? ((session.wPrimePct as Number).format("%d") + "%") : "--";
+            out[5] = session.wPrimeLowAlert;
+        } else if (mode == TelemetrySession.PSUB_30S) {
+            out[0] = "30s";
+            out[1] = rm.w30sMicro;
+            out[2] = (session.power30s != null) ? (session.power30s as Number).format("%d") : "--";
+        } else if (mode == TelemetrySession.PSUB_MAX) {
+            out[0] = "MAX";
+            out[1] = rm.wMaxMicro;
+            out[2] = (session.maxPowerVal != null) ? (session.maxPowerVal as Number).format("%d") : "--";
+        } else if (mode == TelemetrySession.PSUB_LR) {
+            out[2] = (session.lrLeftPct != null && session.lrRightPct != null)
+                ? ((session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%")
+                : "--";
+        } else if (mode == TelemetrySession.PSUB_GEAR) {
+            out[0] = "G";
+            out[1] = rm.wGearMicro;
+            if (session.rearGearIdx != null) {
+                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                    out[2] = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
+                } else {
+                    var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+                    out[2] = (session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d");
+                }
+            }
+        } else if (mode == TelemetrySession.PSUB_IF) {
+            out[0] = "IF";
+            out[1] = rm.wIfMicro;
+            out[2] = (session.intensityFactor != null) ? (session.intensityFactor as Float).format("%.2f") : "--";
+        } else if (mode == TelemetrySession.PSUB_TSS) {
+            out[0] = "TSS";
+            out[1] = rm.wTssMicro;
+            out[2] = (session.tssVal != null) ? (session.tssVal as Number).format("%d") : "--";
+        } else if (mode == TelemetrySession.PSUB_CAL) {
+            if (session.caloriesVal != null) {
+                out[2] = (session.caloriesVal as Number).format("%d");
+                out[3] = "kcal";
+                out[4] = rm.wKcalMicro;
+            }
+        } else {
+            out[0] = "NP";
+            out[1] = rm.wNpMicro;
+            out[2] = (session.npVal != null) ? (session.npVal as Number).format("%d") : "--";
+            out[6] = session.npStale;
+        }
+    }
+
+    function slotTotalW(slot as Array<Object>, valW as Number, lblGap as Number, sufGap as Number, padW as Number) as Number {
+        var lw = slot[1] as Number;
+        var sw = slot[4] as Number;
+        var pad = (slot[5] as Boolean) ? (padW * 2) : 0;
+        return pad + ((lw > 0) ? (lw + lblGap) : 0) + valW + ((sw > 0) ? (sufGap + sw) : 0);
+    }
+
+    function drawSubSlotItem(
+        dc as Graphics.Dc,
+        slot as Array<Object>,
+        cx as Number,
+        subY as Number,
+        lblY as Number,
+        vFont as Graphics.FontType,
+        vBase as Number,
+        valW as Number,
+        lblGap as Number,
+        sufGap as Number,
+        padW as Number,
+        fg as Number,
+        muted as Number,
+        rm as RenderMetrics
+    ) as Number {
+        var lbl = slot[0] as String;
+        var lw = slot[1] as Number;
+        var val = slot[2] as String;
+        var suf = slot[3] as String;
+        var sw = slot[4] as Number;
+        var isAlert = slot[5] as Boolean;
+        var isStale = slot[6] as Boolean;
+        var valOffX = (lw > 0) ? (lw + lblGap) : 0;
+        var contentW = valOffX + valW + ((sw > 0) ? (sufGap + sw) : 0);
+
+        if (isAlert) {
+            var pillPadY = rm.sx(1);
+            dc.setColor(LayoutMetrics.W4_BG, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(cx, subY - pillPadY, contentW + (padW * 2), vBase + rm.sx(3), rm.sx(4));
+            dc.setColor(LayoutMetrics.W4_FG, Graphics.COLOR_TRANSPARENT);
+            if (lw > 0) {
+                dc.drawText(cx + padW, lblY, rm.fLbl, lbl, Graphics.TEXT_JUSTIFY_LEFT);
+            }
+            dc.drawText(cx + padW + valOffX, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
+            return contentW + (padW * 2);
+        }
+        if (lw > 0) {
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, lblY, rm.fLbl, lbl, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+        dc.setColor(isStale ? muted : fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx + valOffX, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
+        if (sw > 0) {
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + valOffX + valW + sufGap, lblY, rm.fLbl, suf, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+        return contentW;
+    }
+
+    // 3b. Power Sub-Row: unified 3-slot vertical-pipe telemetry (Left / Mid / Right each select any of 10 metrics)
     function drawSubRow(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -279,91 +409,50 @@ module PowerDeckRenderer {
         divCol as Number
     ) as Void {
         var subY = rm.powerSubY;
-        var is30s = (session.powerSubSlot == 1);
-        var wMidLbl = is30s ? rm.w30sMicro : rm.wLpMicro;
-        var midRaw = is30s ? session.power30s : session.lapAvgPower;
-
-        var npStr = (session.npVal != null) ? (session.npVal as Number).format("%d") : "--";
-        var midStr = (midRaw != null) ? (midRaw as Number).format("%d") : "--";
-
-        // Extensible Slot 3 descriptor supporting prefix label, suffix unit, or alert pill
-        var slot3Lbl = "";
-        var slot3LblW = 0;
-        var slot3Val = "--";
-        var slot3Suf = "";
-        var slot3SufW = 0;
-        var slot3Alert = false;
-        var thirdSlot = session.powerThirdSlot;
-        if (thirdSlot == TelemetrySession.SLOT3_LR_BALANCE) {
-            slot3Val = (session.lrLeftPct != null && session.lrRightPct != null)
-                ? ((session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%")
-                : "--";
-        } else if (thirdSlot == TelemetrySession.SLOT3_GEAR) {
-            slot3Lbl = "G";
-            slot3LblW = rm.wGearMicro;
-            if (session.rearGearIdx != null) {
-                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                    slot3Val = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
-                } else {
-                    var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-                    slot3Val = (session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d");
-                }
-            }
-        } else if (thirdSlot == TelemetrySession.SLOT3_IF) {
-            slot3Lbl = "IF";
-            slot3LblW = rm.wIfMicro;
-            slot3Val = (session.intensityFactor != null) ? (session.intensityFactor as Float).format("%.2f") : "--";
-        } else if (thirdSlot == TelemetrySession.SLOT3_TSS) {
-            slot3Lbl = "TSS";
-            slot3LblW = rm.wTssMicro;
-            slot3Val = (session.tssVal != null) ? (session.tssVal as Number).format("%d") : "--";
-        } else if (thirdSlot == TelemetrySession.SLOT3_MAX_POWER) {
-            slot3Lbl = "MAX";
-            slot3LblW = rm.wMaxMicro;
-            slot3Val = (session.maxPowerVal != null) ? (session.maxPowerVal as Number).format("%d") : "--";
-        } else if (thirdSlot == TelemetrySession.SLOT3_CALORIES) {
-            if (session.caloriesVal != null) {
-                slot3Val = (session.caloriesVal as Number).format("%d");
-                slot3Suf = "kcal";
-                slot3SufW = rm.wKcalMicro;
-            }
-        } else {
-            slot3Lbl = "W'";
-            slot3LblW = rm.wWPrimeMicro;
-            slot3Val = (session.wPrimePct != null) ? ((session.wPrimePct as Number).format("%d") + "%") : "--";
-            slot3Alert = session.wPrimeLowAlert;
-        }
+        fillSubSlot(session.powerSubLeft, session, rm, _slot0);
+        fillSubSlot(session.powerSubMid, session, rm, _slot1);
+        fillSubSlot(session.powerSubRight, session, rm, _slot2);
 
         var vFont = rm.fSubVal;
         var vBase = rm.bSubVal;
-        var npW = dc.getTextWidthInPixels(npStr, vFont);
-        var midW = dc.getTextWidthInPixels(midStr, vFont);
-        var slot3W = dc.getTextWidthInPixels(slot3Val, vFont);
-        var slot3Pad = slot3Alert ? rm.sx(4) : 0;
+        var w0 = dc.getTextWidthInPixels(_slot0[2] as String, vFont);
+        var w1 = dc.getTextWidthInPixels(_slot1[2] as String, vFont);
+        var w2 = dc.getTextWidthInPixels(_slot2[2] as String, vFont);
+        var padW = rm.sx(4);
         var lblGap = rm.sx(3);
         var sufGap = rm.sx(2);
         var sepGap = rm.sx(7);
         var pipeW = (rm.canvasW >= 380) ? 2 : 1;
         var maxRowW = rm.sx(222);
 
-        var slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
-        var totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
+        var totalW = slotTotalW(_slot0, w0, lblGap, sufGap, padW)
+            + (sepGap * 2) + pipeW
+            + slotTotalW(_slot1, w1, lblGap, sufGap, padW)
+            + (sepGap * 2) + pipeW
+            + slotTotalW(_slot2, w2, lblGap, sufGap, padW);
+
         if (totalW > maxRowW) {
             sepGap = rm.sx(5);
             lblGap = rm.sx(2);
             sufGap = rm.sx(1);
-            slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
-            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
+            totalW = slotTotalW(_slot0, w0, lblGap, sufGap, padW)
+                + (sepGap * 2) + pipeW
+                + slotTotalW(_slot1, w1, lblGap, sufGap, padW)
+                + (sepGap * 2) + pipeW
+                + slotTotalW(_slot2, w2, lblGap, sufGap, padW);
         }
         if (totalW > maxRowW) {
             vFont = rm.fLbl;
             vBase = rm.bLbl;
             sepGap = rm.sx(4);
-            npW = dc.getTextWidthInPixels(npStr, vFont);
-            midW = dc.getTextWidthInPixels(midStr, vFont);
-            slot3W = dc.getTextWidthInPixels(slot3Val, vFont);
-            slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
-            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
+            w0 = dc.getTextWidthInPixels(_slot0[2] as String, vFont);
+            w1 = dc.getTextWidthInPixels(_slot1[2] as String, vFont);
+            w2 = dc.getTextWidthInPixels(_slot2[2] as String, vFont);
+            totalW = slotTotalW(_slot0, w0, lblGap, sufGap, padW)
+                + (sepGap * 2) + pipeW
+                + slotTotalW(_slot1, w1, lblGap, sufGap, padW)
+                + (sepGap * 2) + pipeW
+                + slotTotalW(_slot2, w2, lblGap, sufGap, padW);
         }
 
         var lblY = subY + vBase - rm.bLbl;
@@ -373,53 +462,20 @@ module PowerDeckRenderer {
         var pipeTop = subY + rm.sx(2);
         var pipeBot = subY + vBase - rm.sx(1);
 
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, lblY, rm.fLbl, "NP", Graphics.TEXT_JUSTIFY_LEFT);
-        cx += rm.wNpMicro + lblGap;
-        dc.setColor(session.npStale ? muted : fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, npStr, Graphics.TEXT_JUSTIFY_LEFT);
-        cx += npW + sepGap;
-
+        cx += drawSubSlotItem(dc, _slot0, cx, subY, lblY, vFont, vBase, w0, lblGap, sufGap, padW, fg, muted, rm) + sepGap;
         dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(pipeW);
         dc.drawLine(cx, pipeTop, cx, pipeBot);
         dc.setPenWidth(1);
         cx += pipeW + sepGap;
 
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, lblY, rm.fLbl, is30s ? "30s" : "LP", Graphics.TEXT_JUSTIFY_LEFT);
-        cx += wMidLbl + lblGap;
-        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, midStr, Graphics.TEXT_JUSTIFY_LEFT);
-        cx += midW + sepGap;
-
+        cx += drawSubSlotItem(dc, _slot1, cx, subY, lblY, vFont, vBase, w1, lblGap, sufGap, padW, fg, muted, rm) + sepGap;
         dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(pipeW);
         dc.drawLine(cx, pipeTop, cx, pipeBot);
         dc.setPenWidth(1);
         cx += pipeW + sepGap;
 
-        var valOffX = (slot3LblW > 0) ? (slot3LblW + lblGap) : 0;
-        if (slot3Alert) {
-            var pillPadY = rm.sx(1);
-            dc.setColor(LayoutMetrics.W4_BG, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(cx, subY - pillPadY, slot3ContentW + (slot3Pad * 2), vBase + rm.sx(3), rm.sx(4));
-            dc.setColor(LayoutMetrics.W4_FG, Graphics.COLOR_TRANSPARENT);
-            if (slot3LblW > 0) {
-                dc.drawText(cx + slot3Pad, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
-            }
-            dc.drawText(cx + slot3Pad + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
-        } else {
-            if (slot3LblW > 0) {
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
-            }
-            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
-            if (slot3SufW > 0) {
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx + valOffX + slot3W + sufGap, lblY, rm.fLbl, slot3Suf, Graphics.TEXT_JUSTIFY_LEFT);
-            }
-        }
+        drawSubSlotItem(dc, _slot2, cx, subY, lblY, vFont, vBase, w2, lblGap, sufGap, padW, fg, muted, rm);
     }
 }

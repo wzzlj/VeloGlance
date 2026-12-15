@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与五大算法引擎
-// [OUTPUT]: 导出 TelemetrySession 类，自动读取佳明原生 FTP/自定义功率区/骑行心率区，按需懒加载 ANT+ 左右平衡，封装遥测编排、可扩展第三槽位与 vg_ckpt_v1 持久化
+// [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与六大领域引擎
+// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、统一 10 项功率副行槽位、6 项底栏槽位、速度/坡度槽位、懒加载 ANT+ 左右平衡与气象缓存
 // [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -16,17 +16,34 @@ import Toybox.UserProfile;
 // TelemetrySession: Pure telemetry orchestrator owning the 5 engines, HR zones, settings binding,
 // lazy ANT+ dual-sided L/R balance polling, spike-filtered ride average speed fallback, and Storage checkpointing.
 class TelemetrySession {
-    public static const SLOT3_WPRIME = 0;
-    public static const SLOT3_LR_BALANCE = 1;
-    public static const SLOT3_GEAR = 2;
-    public static const SLOT3_IF = 3;
-    public static const SLOT3_TSS = 4;
-    public static const SLOT3_MAX_POWER = 5;
-    public static const SLOT3_CALORIES = 6;
+    // Speed Sub-Row Left options (0=LP, 1=MAX)
+    public static const SPEED_LEFT_LP = 0;
+    public static const SPEED_LEFT_MAX = 1;
 
+    // Grade Sub-Slot options (0=Slope Wedge, 1=Gear Graphic+Num, 2=Temp+Wind)
     public static const GRADE_SUB_WEDGE = 0;
-    public static const GRADE_SUB_GEAR_GRAPHIC = 1;
-    public static const GRADE_SUB_GEAR_NUMERIC = 2;
+    public static const GRADE_SUB_GEAR = 1;
+    public static const GRADE_SUB_WEATHER = 2;
+
+    // Unified 10-option Power Sub-Row pool shared across Left / Mid / Right slots
+    public static const PSUB_NP = 0;
+    public static const PSUB_LP = 1;
+    public static const PSUB_WPRIME = 2;
+    public static const PSUB_30S = 3;
+    public static const PSUB_MAX = 4;
+    public static const PSUB_LR = 5;
+    public static const PSUB_GEAR = 6;
+    public static const PSUB_IF = 7;
+    public static const PSUB_TSS = 8;
+    public static const PSUB_CAL = 9;
+
+    // Unified 6-option Bottom Bar pool shared across Mid / Right slots
+    public static const BOT_ASCENT = 0;
+    public static const BOT_ALTITUDE = 1;
+    public static const BOT_LAP_ASCENT = 2;
+    public static const BOT_DESCENT = 3;
+    public static const BOT_VAM = 4;
+    public static const BOT_DEST = 5;
 
     private const CHECKPOINT_KEY = "vg_ckpt_v1";
     private const CHECKPOINT_INTERVAL_MS = 30000;
@@ -42,20 +59,26 @@ class TelemetrySession {
     public var lapEngine as LapEngine;
     public var gradeEngine as GradeEngine;
     public var powerBalanceEngine as PowerBalanceEngine;
+    public var environmentEngine as EnvironmentEngine;
     private var _bikePower as AntPlus.BikePower? = null;
 
-    // Typed telemetry readouts consumed by VeloGlanceView / TelemetryBands
+    // Typed telemetry readouts consumed by VeloGlanceView / renderers
     public var speedKmh as Float? = null;
     public var avgSpeedKmh as Float? = null;
     public var lapAvgSpeedKmh as Float? = null;
+    public var maxSpeedKmh as Float? = null;
+    public var speedSubLeft as Number = SPEED_LEFT_LP;
+    public var gradeSubSlot as Number = GRADE_SUB_WEDGE;
     public var powerVal as Number? = null;
     public var power30s as Number? = null;
     public var powerZone as Number = 0;
     public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
-    public var powerSubSlot as Number = 0; // 0 = LP (Lap Power), 1 = 30s (30s Rolling Power)
-    public var powerThirdSlot as Number = 0; // 0=W', 1=L/R, 2=Gear, 3=IF, 4=TSS, 5=MaxPwr, 6=Calories
-    public var gradeSubSlot as Number = 0;   // 0=Slope Wedge, 1=Gear Graphic, 2=Gear Numeric
+    public var powerSubLeft as Number = PSUB_NP;
+    public var powerSubMid as Number = PSUB_LP;
+    public var powerSubRight as Number = PSUB_WPRIME;
+    public var bottomMid as Number = BOT_ASCENT;
+    public var bottomRight as Number = BOT_ALTITUDE;
     public var npVal as Number? = null;
     public var npStale as Boolean = false;
     public var lapAvgPower as Number? = null;
@@ -72,7 +95,16 @@ class TelemetrySession {
     public var tssVal as Number? = null;
     public var maxPowerVal as Number? = null;
     public var caloriesVal as Number? = null;
+    public var lapAscentM as Number? = null;
+    public var descentM as Number? = null;
+    public var vamMph as Number? = null;
+    public var destDistKm as Float? = null;
+    public var weatherTempC as Float? = null;
+    public var windArrowDeg as Number? = null;
+    public var windType as Number = EnvironmentEngine.WIND_CROSS;
+    public var windIsRelative as Boolean = false;
     private var _maxPowerHighWater as Number = 0;
+    private var _maxSpeedHighWaterMps as Float = 0.0;
     public static const HR_HIST_SIZE = 36;
 
     public var hrVal as Number? = null;
@@ -118,6 +150,7 @@ class TelemetrySession {
         lapEngine = new LapEngine();
         gradeEngine = new GradeEngine();
         powerBalanceEngine = new PowerBalanceEngine();
+        environmentEngine = new EnvironmentEngine();
         loadHrZones();
         reloadSettings();
     }
@@ -219,7 +252,7 @@ class TelemetrySession {
                 rawZones = null;
             }
         }
-        powerEngine.setConfig(activeFtp, readNumberProp("powerWindow", 3));
+        powerEngine.setConfig(activeFtp, resolvePowerWindowProp());
         powerZonesNative = powerEngine.setCustomPowerZones(rawZones);
 
         ftpDisplayStr = activeFtp.format("%d") + (ftpIsNative ? " W (Garmin)" : " W (Default)");
@@ -239,65 +272,20 @@ class TelemetrySession {
         }
     }
 
-    static function computeIntensityFactor(npExact as Double?, ftp as Number) as Float? {
-        if (npExact == null || ftp <= 0) { return null; }
-        var np = npExact as Double;
-        if (np != np || np <= 0.0d) { return null; }
-        var v = (np / ftp.toDouble()).toFloat();
-        return (v == v && v >= 0.0 && v <= 5.0) ? v : null;
+    static function resolvePowerWindowProp() as Number {
+        var w = 3;
+        try { w = coerceNumberProp(Properties.getValue("powerWindow"), 3); } catch (e) {}
+        return (w == 1) ? 1 : 3;
     }
 
-    static function computeTss(npExact as Double?, ftp as Number, timerSec as Number) as Number? {
-        if (npExact == null || ftp <= 0 || timerSec <= 0) { return null; }
-        var np = npExact as Double;
-        if (np != np || np <= 0.0d) { return null; }
-        var f = ftp.toDouble();
-        var tss = (timerSec.toDouble() * np * np) / (f * f * 36.0d);
-        if (tss != tss || tss < 0.0d || tss > 9999.0d) { return null; }
-        return Math.round(tss).toNumber();
+    static function resolveBoundedProp(key as String, fallback as Number, minVal as Number, maxVal as Number) as Number {
+        var v = fallback;
+        try { v = coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
+        return (v >= minVal && v <= maxVal) ? v : fallback;
     }
 
-    static function sanitizeGear(idx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Array<Number?> {
-        var cMax = (maxVal != null && (maxVal as Number) >= minMax && (maxVal as Number) <= capMax)
-            ? (maxVal as Number)
-            : null;
-        if (idx == null || (idx as Number) < 1 || (idx as Number) > capMax) {
-            return [null, cMax] as Array<Number?>;
-        }
-        var cIdx = idx as Number;
-        if (cMax == null) {
-            cMax = (cIdx > fallbackMax) ? cIdx : fallbackMax;
-        } else if (cIdx > (cMax as Number)) {
-            cMax = cIdx;
-        }
-        return [cIdx, cMax] as Array<Number?>;
-    }
-
-    // Resolves extensible Power Deck 3rd Slot enum (0..6; defaults cleanly to SLOT3_WPRIME on unknown values).
-    static function resolveThirdSlotProp() as Number {
-        var slot = SLOT3_WPRIME;
-        try {
-            slot = coerceNumberProp(Properties.getValue("powerThirdSlot"), SLOT3_WPRIME);
-        } catch (e) {
-            slot = SLOT3_WPRIME;
-        }
-        if (slot < SLOT3_WPRIME || slot > SLOT3_CALORIES) {
-            slot = SLOT3_WPRIME;
-        }
-        return slot;
-    }
-
-    static function resolveGradeSubSlotProp() as Number {
-        var slot = GRADE_SUB_WEDGE;
-        try {
-            slot = coerceNumberProp(Properties.getValue("gradeSubSlot"), GRADE_SUB_WEDGE);
-        } catch (e) {
-            slot = GRADE_SUB_WEDGE;
-        }
-        if (slot < GRADE_SUB_WEDGE || slot > GRADE_SUB_GEAR_NUMERIC) {
-            slot = GRADE_SUB_WEDGE;
-        }
-        return slot;
+    function usesPowerSlot(mode as Number) as Boolean {
+        return (powerSubLeft == mode || powerSubMid == mode || powerSubRight == mode);
     }
 
     function reloadSettings() as Void {
@@ -308,20 +296,23 @@ class TelemetrySession {
         var wPrime = readNumberProp("wPrimeJoules", 20000);
         if (wPrime < 1000) { wPrime = 20000; }
         else if (wPrime > 50000) { wPrime = 50000; }
-        var subSlot = readNumberProp("powerSubSlot", 0);
 
-        powerSubSlot = (subSlot == 1) ? 1 : 0;
-        powerThirdSlot = resolveThirdSlotProp();
-        gradeSubSlot = resolveGradeSubSlotProp();
+        speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_MAX);
+        gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WEATHER);
+        powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_CAL);
+        powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_CAL);
+        powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_CAL);
+        bottomMid = resolveBoundedProp("bottomMid", BOT_ASCENT, BOT_ASCENT, BOT_DEST);
+        bottomRight = resolveBoundedProp("bottomRight", BOT_ALTITUDE, BOT_ASCENT, BOT_DEST);
 
-        if (powerThirdSlot != SLOT3_WPRIME) {
+        if (!usesPowerSlot(PSUB_WPRIME)) {
             wPrimeEngine.setConfig(null, null);
         } else {
             wPrimeEngine.setConfig((cp > 0) ? cp : activeFtp, wPrime);
         }
 
-        // Lazy ANT+ BikePower lifecycle: allocate ONLY when Slot 3 is L/R Balance (0 RAM/CPU/radio overhead otherwise)
-        if (powerThirdSlot == SLOT3_LR_BALANCE) {
+        // Lazy ANT+ BikePower lifecycle: allocate ONLY when any power sub-slot uses L/R Balance
+        if (usesPowerSlot(PSUB_LR)) {
             ensureBikePower();
         } else {
             _bikePower = null;
@@ -344,7 +335,7 @@ class TelemetrySession {
     }
 
     private function pollPowerBalance(rawPower as Number?, nowMs as Number) as Void {
-        if (powerThirdSlot != SLOT3_LR_BALANCE) {
+        if (!usesPowerSlot(PSUB_LR)) {
             return;
         }
         ensureBikePower();
@@ -472,18 +463,18 @@ class TelemetrySession {
     }
 
     function resetActivityState() as Void {
-        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset(); powerBalanceEngine.reset();
+        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset(); powerBalanceEngine.reset(); environmentEngine.reset();
         clearCheckpoint();
         _rideValidDistM = 0.0d; _rideValidTimeMs = 0.0d;
         _lastSpeedTimerMs = -1; _maxSeenTimerMs = -1; _lastRideDistM = null;
         _baselineReady = false; _lapExplicitlyMarked = false;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
         hrHistIdx = 0; hrHistCnt = 0; _lastHrHistSec = -1;
-        speedKmh = null; avgSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
-        distanceKm = null; ascentM = null; altitudeM = null; timerSec = 0;
+        speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
+        distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
         intensityFactor = null; tssVal = null; maxPowerVal = null; caloriesVal = null;
-        _maxPowerHighWater = 0;
+        _maxPowerHighWater = 0; _maxSpeedHighWaterMps = 0.0;
         syncEngineOutputs();
     }
 
@@ -564,6 +555,7 @@ class TelemetrySession {
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
         pollPowerBalance(info.currentPower, nowMs);
+        environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, gradeSubSlot == GRADE_SUB_WEATHER);
 
         if (isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
@@ -571,6 +563,13 @@ class TelemetrySession {
         }
 
         updateRideSpeed(info.currentSpeed, info.averageSpeed, cleanDistM, timerMs, isRecording);
+
+        var rawMaxSpd = (info has :maxSpeed) ? info.maxSpeed : null;
+        var bestMaxSpd = _maxSpeedHighWaterMps;
+        if (isValidSpeedMps(rawMaxSpd) && (rawMaxSpd as Float) > bestMaxSpd) { bestMaxSpd = rawMaxSpd as Float; }
+        if (isRecording && isValidSpeedMps(info.currentSpeed) && (info.currentSpeed as Float) > bestMaxSpd) { bestMaxSpd = info.currentSpeed as Float; }
+        _maxSpeedHighWaterMps = bestMaxSpd;
+        maxSpeedKmh = (bestMaxSpd > 0.0) ? (bestMaxSpd * 3.6) : null;
 
         // Sensor sanity guards (NEVER divide currentCadence by 2; 0 RPM is valid coasting; <=240 blocks 0xFF=255 sentinels)
         var rawHr = info.currentHeartRate;
@@ -583,15 +582,18 @@ class TelemetrySession {
 
         distanceKm = (cleanDistM != null) ? ((cleanDistM as Float) / 1000.0) : null;
         ascentM = ascNum;
+        descentM = sanitizeAscentM((info has :totalDescent) ? info.totalDescent : null);
         altitudeM = sanitizeAltitudeM(info.altitude);
+        var cleanDestM = sanitizeDistM((info has :distanceToDestination) ? info.distanceToDestination : null);
+        destDistKm = (cleanDestM != null) ? ((cleanDestM as Float) / 1000.0) : null;
 
         // Electronic shifting (Di2 / AXS / EPS unified via native Activity.Info — 0 extra ANT+ radio overhead)
         var rawFIdx = (info has :frontDerailleurIndex) ? info.frontDerailleurIndex : null;
         var rawFMax = (info has :frontDerailleurMax) ? info.frontDerailleurMax : null;
         var rawRIdx = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
         var rawRMax = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
-        var fGear = sanitizeGear(rawFIdx, rawFMax, 1, 3, 2);
-        var rGear = sanitizeGear(rawRIdx, rawRMax, 7, 13, 12);
+        var fGear = EnvironmentEngine.sanitizeGear(rawFIdx, rawFMax, 1, 3, 2);
+        var rGear = EnvironmentEngine.sanitizeGear(rawRIdx, rawRMax, 7, 13, 12);
         frontGearIdx = fGear[0];
         frontGearMax = fGear[1];
         rearGearIdx = rGear[0];
@@ -692,12 +694,17 @@ class TelemetrySession {
         powerZone = powerEngine.currentZone; zoneSec = powerEngine.zoneSec; powerWinLabel = powerEngine.windowLabel;
         npVal = powerEngine.normalizedPower; npStale = powerEngine.npStale;
         lapAvgPower = lapEngine.lapAvgPower; lapAvgSpeedKmh = lapEngine.lapAvgSpeedKmh;
+        lapAscentM = lapEngine.lapAscentM;
         lapTimeSec = lapEngine.lapTimeSec; isLap1 = lapEngine.isLap1();
         wPrimeEnabled = wPrimeEngine.isEnabled; wPrimePct = wPrimeEngine.percent; wPrimeLowAlert = wPrimeEngine.isLowReserve;
         lrLeftPct = powerBalanceEngine.leftPct; lrRightPct = powerBalanceEngine.rightPct;
-        intensityFactor = computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
-        tssVal = computeTss(powerEngine.normalizedPowerExact, activeFtp, timerSec);
-        gradeVal = gradeEngine.gradePercent;
+        intensityFactor = EnvironmentEngine.computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
+        tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, timerSec);
+        gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
+        weatherTempC = environmentEngine.tempC;
+        windArrowDeg = environmentEngine.windArrowDeg;
+        windType = environmentEngine.windType;
+        windIsRelative = environmentEngine.windIsRelative;
     }
 
     private function sanitizeDistM(distM as Float?) as Float? {

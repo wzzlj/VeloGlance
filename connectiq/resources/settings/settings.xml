@@ -2,12 +2,16 @@
     <properties>
         <property id="detectedFtp" type="string">Auto (Garmin)</property>
         <property id="detectedPowerZones" type="string">Auto (Garmin)</property>
+        <property id="powerWindow" type="number">3</property>
+        <property id="speedSubLeft" type="number">0</property>
         <property id="gradeSubSlot" type="number">0</property>
-        <property id="powerThirdSlot" type="number">0</property>
+        <property id="powerSubLeft" type="number">0</property>
+        <property id="powerSubMid" type="number">1</property>
+        <property id="powerSubRight" type="number">2</property>
+        <property id="bottomMid" type="number">0</property>
+        <property id="bottomRight" type="number">1</property>
         <property id="criticalPower" type="number">0</property>
         <property id="wPrimeJoules" type="number">20000</property>
-        <property id="powerWindow" type="number">3</property>
-        <property id="powerSubSlot" type="number">0</property>
     </properties>
 
     <settings>
@@ -17,36 +21,85 @@
         <setting propertyKey="@Properties.detectedPowerZones" title="@Strings.PowerZonesTitle">
             <settingConfig type="alphaNumeric" readonly="true"/>
         </setting>
-        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.GradeSubSlotTitle">
-            <settingConfig type="list">
-                <listEntry value="0">@Strings.GradeSubSlotWedge</listEntry>
-                <listEntry value="1">@Strings.GradeSubSlotGearGraphic</listEntry>
-                <listEntry value="2">@Strings.GradeSubSlotGearNumeric</listEntry>
-            </settingConfig>
-        </setting>
         <setting propertyKey="@Properties.powerWindow" title="@Strings.PowerModeTitle">
             <settingConfig type="list">
                 <listEntry value="3">@Strings.PowerMode3s</listEntry>
                 <listEntry value="1">@Strings.PowerMode1s</listEntry>
-                <listEntry value="10">@Strings.PowerMode10s</listEntry>
-                <listEntry value="30">@Strings.PowerMode30s</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.powerSubSlot" title="@Strings.PowerSubSlotTitle">
+        <setting propertyKey="@Properties.speedSubLeft" title="@Strings.SpeedSubLeftTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.PowerSubSlotLp</listEntry>
-                <listEntry value="1">@Strings.PowerSubSlot30s</listEntry>
+                <listEntry value="0">@Strings.SpeedSubLp</listEntry>
+                <listEntry value="1">@Strings.SpeedSubMax</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.powerThirdSlot" title="@Strings.PowerThirdSlotTitle">
+        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.GradeSubSlotTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.PowerThirdSlotWPrime</listEntry>
-                <listEntry value="1">@Strings.PowerThirdSlotLr</listEntry>
-                <listEntry value="2">@Strings.PowerThirdSlotGear</listEntry>
-                <listEntry value="3">@Strings.PowerThirdSlotIf</listEntry>
-                <listEntry value="4">@Strings.PowerThirdSlotTss</listEntry>
-                <listEntry value="5">@Strings.PowerThirdSlotMax</listEntry>
-                <listEntry value="6">@Strings.PowerThirdSlotCal</listEntry>
+                <listEntry value="0">@Strings.GradeSubSlotWedge</listEntry>
+                <listEntry value="1">@Strings.GradeSubSlotGear</listEntry>
+                <listEntry value="2">@Strings.GradeSubSlotWeather</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.powerSubLeft" title="@Strings.PowerSubLeftTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="1">@Strings.PSubLp</listEntry>
+                <listEntry value="2">@Strings.PSubWPrime</listEntry>
+                <listEntry value="3">@Strings.PSub30s</listEntry>
+                <listEntry value="4">@Strings.PSubMax</listEntry>
+                <listEntry value="5">@Strings.PSubLr</listEntry>
+                <listEntry value="6">@Strings.PSubGear</listEntry>
+                <listEntry value="7">@Strings.PSubIf</listEntry>
+                <listEntry value="8">@Strings.PSubTss</listEntry>
+                <listEntry value="9">@Strings.PSubCal</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.powerSubMid" title="@Strings.PowerSubMidTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="1">@Strings.PSubLp</listEntry>
+                <listEntry value="2">@Strings.PSubWPrime</listEntry>
+                <listEntry value="3">@Strings.PSub30s</listEntry>
+                <listEntry value="4">@Strings.PSubMax</listEntry>
+                <listEntry value="5">@Strings.PSubLr</listEntry>
+                <listEntry value="6">@Strings.PSubGear</listEntry>
+                <listEntry value="7">@Strings.PSubIf</listEntry>
+                <listEntry value="8">@Strings.PSubTss</listEntry>
+                <listEntry value="9">@Strings.PSubCal</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.powerSubRight" title="@Strings.PowerSubRightTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="1">@Strings.PSubLp</listEntry>
+                <listEntry value="2">@Strings.PSubWPrime</listEntry>
+                <listEntry value="3">@Strings.PSub30s</listEntry>
+                <listEntry value="4">@Strings.PSubMax</listEntry>
+                <listEntry value="5">@Strings.PSubLr</listEntry>
+                <listEntry value="6">@Strings.PSubGear</listEntry>
+                <listEntry value="7">@Strings.PSubIf</listEntry>
+                <listEntry value="8">@Strings.PSubTss</listEntry>
+                <listEntry value="9">@Strings.PSubCal</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.bottomMid" title="@Strings.BottomMidTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.BotAscent</listEntry>
+                <listEntry value="1">@Strings.BotAltitude</listEntry>
+                <listEntry value="2">@Strings.BotLapAscent</listEntry>
+                <listEntry value="3">@Strings.BotDescent</listEntry>
+                <listEntry value="4">@Strings.BotVam</listEntry>
+                <listEntry value="5">@Strings.BotDest</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.bottomRight" title="@Strings.BottomRightTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.BotAscent</listEntry>
+                <listEntry value="1">@Strings.BotAltitude</listEntry>
+                <listEntry value="2">@Strings.BotLapAscent</listEntry>
+                <listEntry value="3">@Strings.BotDescent</listEntry>
+                <listEntry value="4">@Strings.BotVam</listEntry>
+                <listEntry value="5">@Strings.BotDest</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.criticalPower" title="@Strings.CpTitle">

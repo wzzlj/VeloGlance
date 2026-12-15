@@ -291,8 +291,9 @@ func generateFont(ttfURL: URL, outDir: URL, spec: FontSpec) {
     }
 
     let inked = glyphs.filter { $0.inkW > 0 && $0.inkH > 0 }
-    let globalMinY = inked.map { $0.inkY }.min() ?? 0
-    let globalMaxY = inked.map { $0.inkY + $0.inkH }.max() ?? spec.targetCapPx
+    let metricInked = inked.filter { $0.codePoint != 176 }
+    let globalMinY = (metricInked.isEmpty ? inked : metricInked).map { $0.inkY }.min() ?? 0
+    let globalMaxY = (metricInked.isEmpty ? inked : metricInked).map { $0.inkY + $0.inkH }.max() ?? spec.targetCapPx
     let topPad = 1
     let bottomPad = 1
     let lineH = (globalMaxY - globalMinY) + topPad + bottomPad
@@ -360,7 +361,7 @@ func generateFont(ttfURL: URL, outDir: URL, spec: FontSpec) {
         }
         precondition(xoff >= 0 && (xoff + g.inkW) <= xadv, "CIQ clip violation on \(spec.name) char \(g.char)")
 
-        let yoff = (g.inkY - globalMinY) + topPad
+        let yoff = max(0, (g.inkY - globalMinY) + topPad)
         fntLines.append("char id=\(g.codePoint) x=\(gx) y=\(gy) width=\(g.inkW) height=\(g.inkH) xoffset=\(xoff) yoffset=\(yoff) xadvance=\(xadv) page=0 chnl=15")
         cursorX += g.inkW + pad
     }
@@ -500,8 +501,8 @@ func makeTierSpecs(
         FontSpec(id: "FontBio36",     name: "barlow_36",     targetCapPx: caps[3], chars: "0123456789-/",                       extraTracking: bioTrack,   slantDeg: 7.5, slashWidth: bioSlash, tabularDigits: true),
         FontSpec(id: "FontGrade24",   name: "barlow_24",     targetCapPx: caps[4], chars: "0123456789.:+-",                     extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
         FontSpec(id: "FontZoneBadge", name: "barlow_zone",   targetCapPx: caps[5], chars: "Z0123456789-:",                      extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
-        FontSpec(id: "FontSub17",     name: "barlow_sub_17", targetCapPx: caps[6], chars: "0123456789.:/%+-abcfhiklmpstAFGIMSTWX' ",        extraTracking: midTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: true),
-        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: false),
+        FontSpec(id: "FontSub17",     name: "barlow_sub_17", targetCapPx: caps[6], chars: "0123456789.:/%+-°abcfhiklmpstAFGIMSTWX' ",        extraTracking: midTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: true),
+        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: false),
         FontSpec(id: "FontMicro8",    name: "barlow_micro_8", targetCapPx: caps[8], chars: "0123456789AMP",                     extraTracking: 0,          slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: false),
     ]
 }
