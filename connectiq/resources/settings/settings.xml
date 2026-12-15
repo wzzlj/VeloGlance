@@ -3,6 +3,7 @@
         <property id="detectedFtp" type="string">Auto (Garmin)</property>
         <property id="detectedPowerZones" type="string">Auto (Garmin)</property>
         <property id="enableWPrime" type="boolean">true</property>
+        <property id="powerThirdSlot" type="number">0</property>
         <property id="criticalPower" type="number">0</property>
         <property id="wPrimeJoules" type="number">20000</property>
         <property id="powerWindow" type="number">3</property>
@@ -15,15 +16,6 @@
         </setting>
         <setting propertyKey="@Properties.detectedPowerZones" title="@Strings.PowerZonesTitle">
             <settingConfig type="alphaNumeric" readonly="true"/>
-        </setting>
-        <setting propertyKey="@Properties.enableWPrime" title="@Strings.EnableWPrimeTitle">
-            <settingConfig type="boolean"/>
-        </setting>
-        <setting propertyKey="@Properties.criticalPower" title="@Strings.CpTitle">
-            <settingConfig type="numeric" min="0" max="600"/>
-        </setting>
-        <setting propertyKey="@Properties.wPrimeJoules" title="@Strings.WPrimeTitle">
-            <settingConfig type="numeric" min="1000" max="50000"/>
         </setting>
         <setting propertyKey="@Properties.powerWindow" title="@Strings.PowerModeTitle">
             <settingConfig type="list">
@@ -38,6 +30,19 @@
                 <listEntry value="0">@Strings.PowerSubSlotLp</listEntry>
                 <listEntry value="1">@Strings.PowerSubSlot30s</listEntry>
             </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.powerThirdSlot" title="@Strings.PowerThirdSlotTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.PowerThirdSlotWPrime</listEntry>
+                <listEntry value="1">@Strings.PowerThirdSlotOff</listEntry>
+                <listEntry value="2">@Strings.PowerThirdSlotLr</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.criticalPower" title="@Strings.CpTitle">
+            <settingConfig type="numeric" min="0" max="600"/>
+        </setting>
+        <setting propertyKey="@Properties.wPrimeJoules" title="@Strings.WPrimeTitle">
+            <settingConfig type="numeric" min="1000" max="50000"/>
         </setting>
     </settings>
 </resources>

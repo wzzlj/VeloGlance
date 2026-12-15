@@ -3,7 +3,10 @@
     <string id="SettingsTitle">VeloGlance 设置</string>
     <string id="FtpTitle">佳明原生 FTP（只读）</string>
     <string id="PowerZonesTitle">佳明自定义功率区（只读）</string>
-    <string id="EnableWPrimeTitle">开启 W' 无氧余额</string>
+    <string id="PowerThirdSlotTitle">功率区第三栏位</string>
+    <string id="PowerThirdSlotWPrime">W' 无氧余额</string>
+    <string id="PowerThirdSlotOff">关闭</string>
+    <string id="PowerThirdSlotLr">左右平衡（50%-50%）</string>
     <string id="CpTitle">临界功率 CP（0 跟随 FTP）</string>
     <string id="CpAutoLabel">自动（跟随 FTP）</string>
     <string id="WPrimeTitle">W' 容量（1000–50000 焦耳）</string>

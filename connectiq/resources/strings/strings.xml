@@ -3,7 +3,10 @@
     <string id="SettingsTitle">VeloGlance Settings</string>
     <string id="FtpTitle">Garmin FTP (Auto, Read-Only)</string>
     <string id="PowerZonesTitle">Garmin Power Zones (Auto)</string>
-    <string id="EnableWPrimeTitle">Enable W' Balance</string>
+    <string id="PowerThirdSlotTitle">Power Deck 3rd Slot</string>
+    <string id="PowerThirdSlotWPrime">W' Balance</string>
+    <string id="PowerThirdSlotOff">Off</string>
+    <string id="PowerThirdSlotLr">L/R Balance (50%-50%)</string>
     <string id="CpTitle">Critical Power - CP (0 = FTP)</string>
     <string id="CpAutoLabel">Auto (= FTP)</string>
     <string id="WPrimeTitle">W' Capacity (1000–50000 J)</string>

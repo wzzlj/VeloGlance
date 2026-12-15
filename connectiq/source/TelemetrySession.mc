@@ -1,9 +1,10 @@
-// [INPUT]: 依赖 Toybox.Activity/Application.Properties/Application.Storage/Lang/Math/Time/UserProfile 与四大算法引擎
-// [OUTPUT]: 导出 TelemetrySession 类，自动读取佳明原生 FTP/自定义功率区/骑行心率区，封装遥测编排、速度回退与 vg_ckpt_v1 持久化
-// [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/存储细节，零 Graphics/WatchUi 依赖
+// [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与五大算法引擎
+// [OUTPUT]: 导出 TelemetrySession 类，自动读取佳明原生 FTP/自定义功率区/骑行心率区，按需懒加载 ANT+ 左右平衡，封装遥测编排、可扩展第三槽位与 vg_ckpt_v1 持久化
+// [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Activity;
+import Toybox.AntPlus;
 import Toybox.Application.Properties;
 import Toybox.Application.Storage;
 import Toybox.Lang;
@@ -12,9 +13,12 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.UserProfile;
 
-// TelemetrySession: Pure telemetry orchestrator owning the 4 engines, HR zones, settings binding,
-// spike-filtered ride average speed fallback, and runtime-guarded Application.Storage checkpointing.
+// TelemetrySession: Pure telemetry orchestrator owning the 5 engines, HR zones, settings binding,
+// lazy ANT+ dual-sided L/R balance polling, spike-filtered ride average speed fallback, and Storage checkpointing.
 class TelemetrySession {
+    public static const SLOT3_WPRIME = 0;
+    public static const SLOT3_OFF = 1;
+    public static const SLOT3_LR_BALANCE = 2;
     private const CHECKPOINT_KEY = "vg_ckpt_v1";
     private const CHECKPOINT_INTERVAL_MS = 30000;
     private const MAX_VALID_SPEED_MPS = 42.0;
@@ -26,6 +30,8 @@ class TelemetrySession {
     public var wPrimeEngine as WPrimeEngine;
     public var lapEngine as LapEngine;
     public var gradeEngine as GradeEngine;
+    public var powerBalanceEngine as PowerBalanceEngine;
+    private var _bikePower as AntPlus.BikePower? = null;
 
     // Typed telemetry readouts consumed by VeloGlanceView / TelemetryBands
     public var speedKmh as Float? = null;
@@ -37,12 +43,15 @@ class TelemetrySession {
     public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
     public var powerSubSlot as Number = 0; // 0 = LP (Lap Power), 1 = 30s (30s Rolling Power)
+    public var powerThirdSlot as Number = 0; // 0 = W' Balance, 1 = Off, 2 = L/R Balance (extensible enum)
     public var npVal as Number? = null;
     public var npStale as Boolean = false;
     public var lapAvgPower as Number? = null;
     public var wPrimeEnabled as Boolean = false;
     public var wPrimePct as Number? = null;
     public var wPrimeLowAlert as Boolean = false;
+    public var lrLeftPct as Number? = null;
+    public var lrRightPct as Number? = null;
     public static const HR_HIST_SIZE = 36;
 
     public var hrVal as Number? = null;
@@ -87,6 +96,7 @@ class TelemetrySession {
         wPrimeEngine = new WPrimeEngine(250, 20000);
         lapEngine = new LapEngine();
         gradeEngine = new GradeEngine();
+        powerBalanceEngine = new PowerBalanceEngine();
         loadHrZones();
         reloadSettings();
     }
@@ -208,9 +218,40 @@ class TelemetrySession {
         }
     }
 
+    // Resolves extensible Power Deck Slot 3 enum with one-way migration from legacy v2.5.0 boolean enableWPrime=false.
+    static function resolveThirdSlotProp() as Number {
+        var slot = SLOT3_WPRIME;
+        try {
+            slot = coerceNumberProp(Properties.getValue("powerThirdSlot"), SLOT3_WPRIME);
+        } catch (e) {
+            slot = SLOT3_WPRIME;
+        }
+        if (slot == SLOT3_WPRIME) {
+            var legacyWp = true;
+            try {
+                var raw = Properties.getValue("enableWPrime");
+                if (raw instanceof Boolean) { legacyWp = raw; }
+                else if (raw instanceof Number) { legacyWp = (raw != 0); }
+                else if (raw instanceof String) { legacyWp = raw.equals("true") || raw.equals("1"); }
+            } catch (e) {
+                legacyWp = true;
+            }
+            if (!legacyWp) {
+                slot = SLOT3_OFF;
+                try {
+                    Properties.setValue("powerThirdSlot", SLOT3_OFF);
+                    Properties.setValue("enableWPrime", true);
+                } catch (e) {}
+            }
+        }
+        if (slot != SLOT3_WPRIME && slot != SLOT3_OFF && slot != SLOT3_LR_BALANCE) {
+            slot = SLOT3_WPRIME;
+        }
+        return slot;
+    }
+
     function reloadSettings() as Void {
         loadNativePowerProfile();
-        var enableWp = readBoolProp("enableWPrime", true);
         var cp = readNumberProp("criticalPower", 0);
         if (cp < 0) { cp = 0; }
         else if (cp > 600) { cp = 600; }
@@ -220,15 +261,58 @@ class TelemetrySession {
         var subSlot = readNumberProp("powerSubSlot", 0);
 
         powerSubSlot = (subSlot == 1) ? 1 : 0;
+        powerThirdSlot = resolveThirdSlotProp();
 
-        if (!enableWp) {
+        if (powerThirdSlot != SLOT3_WPRIME) {
             wPrimeEngine.setConfig(null, null);
         } else {
             wPrimeEngine.setConfig((cp > 0) ? cp : activeFtp, wPrime);
         }
 
+        // Lazy ANT+ BikePower lifecycle: allocate ONLY when Slot 3 is L/R Balance (0 RAM/CPU/radio overhead otherwise)
+        if (powerThirdSlot == SLOT3_LR_BALANCE) {
+            ensureBikePower();
+        } else {
+            _bikePower = null;
+            powerBalanceEngine.reset();
+        }
+
         loadHrZones();
         syncEngineOutputs();
+    }
+
+    private function ensureBikePower() as Void {
+        if (_bikePower != null) { return; }
+        if (Toybox has :AntPlus) {
+            try {
+                _bikePower = new AntPlus.BikePower(null);
+            } catch (e) {
+                _bikePower = null;
+            }
+        }
+    }
+
+    private function pollPowerBalance(rawPower as Number?, nowMs as Number) as Void {
+        if (powerThirdSlot != SLOT3_LR_BALANCE) {
+            return;
+        }
+        ensureBikePower();
+        var isPedaling = (rawPower != null && (rawPower as Number) > 0);
+        if (_bikePower != null && isPedaling) {
+            try {
+                var bp = _bikePower as AntPlus.BikePower;
+                var st = bp.getDeviceState();
+                if (st != null && st.state == AntPlus.DEVICE_STATE_TRACKING) {
+                    var bal = bp.getPedalPowerBalance();
+                    if (bal != null) {
+                        powerBalanceEngine.recordSample(bal.pedalPowerPercent, bal.rightPedalIndicator, nowMs);
+                    }
+                }
+            } catch (e) {
+                // Never disrupt telemetry if ANT+ stack reports transient exception
+            }
+        }
+        powerBalanceEngine.update(nowMs);
     }
 
     function clearCheckpoint() as Void {
@@ -337,7 +421,7 @@ class TelemetrySession {
     }
 
     function resetActivityState() as Void {
-        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset();
+        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset(); powerBalanceEngine.reset();
         clearCheckpoint();
         _rideValidDistM = 0.0d; _rideValidTimeMs = 0.0d;
         _lastSpeedTimerMs = -1; _maxSeenTimerMs = -1; _lastRideDistM = null;
@@ -420,10 +504,12 @@ class TelemetrySession {
             }
         }
 
+        var nowMs = System.getTimer();
         powerEngine.update(info.currentPower, timerMs, isRecording);
         wPrimeEngine.update(info.currentPower, timerMs, elapsedMs, isRecording, isPaused);
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
+        pollPowerBalance(info.currentPower, nowMs);
 
         if (isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
@@ -436,7 +522,7 @@ class TelemetrySession {
         var rawHr = info.currentHeartRate;
         hrVal = (rawHr != null && (rawHr as Number) > 0 && (rawHr as Number) <= MAX_VALID_HR) ? rawHr : null;
         hrZone = resolveHrZone(hrVal);
-        recordHrSample(hrVal, System.getTimer() / 1000);
+        recordHrSample(hrVal, nowMs / 1000);
 
         var rawCad = info.currentCadence;
         cadenceVal = (rawCad != null && (rawCad as Number) >= 0 && (rawCad as Number) <= MAX_VALID_CADENCE) ? rawCad : null;
@@ -525,6 +611,7 @@ class TelemetrySession {
         lapAvgPower = lapEngine.lapAvgPower; lapAvgSpeedKmh = lapEngine.lapAvgSpeedKmh;
         lapTimeSec = lapEngine.lapTimeSec; isLap1 = lapEngine.isLap1();
         wPrimeEnabled = wPrimeEngine.isEnabled; wPrimePct = wPrimeEngine.percent; wPrimeLowAlert = wPrimeEngine.isLowReserve;
+        lrLeftPct = powerBalanceEngine.leftPct; lrRightPct = powerBalanceEngine.rightPct;
         gradeVal = gradeEngine.gradePercent;
     }
 
@@ -536,16 +623,6 @@ class TelemetrySession {
 
     private function readNumberProp(key as String, fallback as Number) as Number {
         try { return coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
-        return fallback;
-    }
-
-    private function readBoolProp(key as String, fallback as Boolean) as Boolean {
-        try {
-            var raw = Properties.getValue(key);
-            if (raw instanceof Boolean) { return raw; }
-            if (raw instanceof Number) { return raw != 0; }
-            if (raw instanceof String) { return raw.equals("true") || raw.equals("1"); }
-        } catch (e) {}
         return fallback;
     }
 

@@ -7,7 +7,7 @@
         entry="VeloGlanceApp"
         launcherIcon="@Drawables.LauncherIcon"
         minApiLevel="4.2.0"
-        version="2.5.1">
+        version="2.6.0">
         <iq:products>
             <iq:product id="edge540"/>
             <iq:product id="edge840"/>
@@ -19,6 +19,7 @@
         </iq:products>
         <iq:permissions>
             <iq:uses-permission id="UserProfile"/>
+            <iq:uses-permission id="Ant"/>
         </iq:permissions>
         <iq:languages>
             <iq:language>eng</iq:language>

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Activity/Application.Properties/Lang/UserProfile/WatchUi、PowerEngine、TelemetrySession 与 Rez.Strings
-// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供 Edge 本机三语 Menu2 设置页（只读展示佳明原生 FTP 与功率区，支持离线调参）
+// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供 Edge 本机三语 Menu2 设置页（只读展示佳明原生 FTP 与功率区，支持离线调节功率窗口、副槽、可扩展第三栏位与 W' 参数）
 // [POS]: connectiq/source 的机上设置界面模块，由 VeloGlanceApp.getSettingsView 按需实例化（不常驻 DataField 堆内存）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -13,6 +13,11 @@ import Toybox.WatchUi;
 // Works both from Connect IQ Store builds and sideloaded .prg builds, and works even when opened outside an active ride.
 class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     static const WIN_CHOICES = [1, 3, 10, 30];
+    static const SLOT3_CHOICES = [
+        TelemetrySession.SLOT3_WPRIME,
+        TelemetrySession.SLOT3_OFF,
+        TelemetrySession.SLOT3_LR_BALANCE
+    ];
     static const CP_CHOICES = [0, 180, 200, 220, 240, 260, 280, 300, 320, 350];
     static const WP_CHOICES = [10000, 12000, 15000, 18000, 20000, 22000, 25000, 30000];
 
@@ -52,13 +57,12 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 5. Enable W' Balance toggle
-        var wpOn = readBool("enableWPrime", true);
-        addItem(new WatchUi.ToggleMenuItem(
-            WatchUi.loadResource(Rez.Strings.EnableWPrimeTitle) as String,
-            null,
-            :enableWPrime,
-            wpOn,
+        // 5. Extensible Power Deck 3rd Slot (W' Balance / Off / L/R Balance / future metrics)
+        var thirdSlot = TelemetrySession.resolveThirdSlotProp();
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.PowerThirdSlotTitle) as String,
+            formatThirdSlotLabel(thirdSlot),
+            :powerThirdSlot,
             null
         ));
 
@@ -117,16 +121,6 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         return fallback;
     }
 
-    static function readBool(key as String, fallback as Boolean) as Boolean {
-        try {
-            var raw = Properties.getValue(key);
-            if (raw instanceof Boolean) { return raw; }
-            if (raw instanceof Number) { return raw != 0; }
-            if (raw instanceof String) { return raw.equals("true") || raw.equals("1"); }
-        } catch (e) {}
-        return fallback;
-    }
-
     static function nextInCycle(cur as Number, choices as Array<Number>) as Number {
         for (var i = 0; i < choices.size(); i += 1) {
             if (choices[i] == cur) {
@@ -150,6 +144,16 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
 
     static function formatSubSlotLabel(slot as Number) as String {
         return WatchUi.loadResource((slot == 1) ? Rez.Strings.PowerSubSlot30s : Rez.Strings.PowerSubSlotLp) as String;
+    }
+
+    static function formatThirdSlotLabel(slot as Number) as String {
+        if (slot == TelemetrySession.SLOT3_OFF) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotOff) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_LR_BALANCE) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotLr) as String;
+        }
+        return WatchUi.loadResource(Rez.Strings.PowerThirdSlotWPrime) as String;
     }
 
     static function formatCpLabel(cp as Number) as String {
@@ -184,9 +188,12 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             var nxt = (cur == 1) ? 0 : 1;
             writeProp("powerSubSlot", nxt);
             item.setSubLabel(VeloGlanceSettingsMenu.formatSubSlotLabel(nxt));
-        } else if (id == :enableWPrime && item instanceof WatchUi.ToggleMenuItem) {
-            var enabled = (item as WatchUi.ToggleMenuItem).isEnabled();
-            writeProp("enableWPrime", enabled);
+        } else if (id == :powerThirdSlot) {
+            var cur = TelemetrySession.resolveThirdSlotProp();
+            var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SLOT3_CHOICES);
+            writeProp("powerThirdSlot", nxt);
+            writeProp("enableWPrime", true);
+            item.setSubLabel(VeloGlanceSettingsMenu.formatThirdSlotLabel(nxt));
         } else if (id == :criticalPower) {
             var cur = VeloGlanceSettingsMenu.readNum("criticalPower", 0);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.CP_CHOICES);

@@ -184,17 +184,20 @@ module TelemetryBands {
             var hrNum = (session.hrVal != null) ? (session.hrVal as Number).format("%d") : "--";
             var spdStr = (dispSpd != null) ? (spdNum + rm.spdCompactUnitStr) : "--";
             var hrStr = (session.hrVal != null) ? (hrNum + "bpm") : "--";
-            var wStr = (session.wPrimeEnabled && session.wPrimePct != null)
-                ? ("W'" + (session.wPrimePct as Number).format("%d") + "%")
-                : "";
-            var footer = spdStr + " / " + hrStr + ((wStr.length() > 0) ? (" / " + wStr) : "");
+            var slot3Str = "";
+            if (session.powerThirdSlot == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
+                slot3Str = "W'" + (session.wPrimePct as Number).format("%d") + "%";
+            } else if (session.powerThirdSlot == TelemetrySession.SLOT3_LR_BALANCE && session.lrLeftPct != null && session.lrRightPct != null) {
+                slot3Str = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
+            }
+            var footer = spdStr + " / " + hrStr + ((slot3Str.length() > 0) ? (" / " + slot3Str) : "");
             var fFont = rm.fSubVal;
             var fBase = rm.bSubVal;
             if (dc.getTextWidthInPixels(footer, fFont) > usableW) {
                 fFont = rm.fLbl;
                 fBase = rm.bLbl;
             }
-            if (wStr.length() > 0 && dc.getTextWidthInPixels(footer, fFont) > usableW) {
+            if (slot3Str.length() > 0 && dc.getTextWidthInPixels(footer, fFont) > usableW) {
                 footer = spdStr + " / " + hrStr;
             }
             if (dc.getTextWidthInPixels(footer, fFont) > usableW) {

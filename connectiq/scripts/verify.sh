@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-35}"
+MIN_TESTS="${MIN_TESTS:-37}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -211,6 +211,20 @@ if settings_xml in parsed_xml:
     for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
+    # Legacy Store upgrade safety: enableWPrime stays boolean in properties, while UI uses extensible list powerThirdSlot
+    prop_types = {el.attrib.get("id", ""): el.attrib.get("type", "") for el in sroot.iter("property")}
+    if prop_types.get("enableWPrime") != "boolean":
+        fail("settings.xml: legacy property enableWPrime must remain type=\"boolean\" for v2.5.0 Store upgrade migration")
+    if prop_types.get("powerThirdSlot") != "number":
+        fail("settings.xml: extensible property powerThirdSlot must be declared with type=\"number\"")
+    slot3_entries = set()
+    for s_el in sroot.iter("setting"):
+        if s_el.attrib.get("propertyKey") == "@Properties.powerThirdSlot":
+            cfg = s_el.find("settingConfig")
+            if cfg is not None and cfg.attrib.get("type") == "list":
+                slot3_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
+    if not {"0", "1", "2"}.issubset(slot3_entries):
+        fail(f"settings.xml: powerThirdSlot list setting must expose entries 0 (W'), 1 (Off), 2 (L/R), got {sorted(slot3_entries)}")
 
 prop_ids = set()
 drawable_ids = set()
@@ -469,18 +483,21 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if hero4_w > hero_limit:
             fail(f"[{tier_label}] Power Hero 4-digit budget {hero4_w}px > {hero_limit}px")
 
-    # (5) Power Sub-Row ("NP 444 | 30s 444 | W' 20%" with W4 red pill) stays in fSubVal
+    # (5) Power Sub-Row ("NP 444 | 30s 444 | W' 20%" with W4 red pill & "NP 444 | 30s 444 | 50%-50%" L/R balance) stays in fSubVal
     if {"barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
-        psub_w = (
+        psub_prefix = (
             text_px("barlow_lbl_13.fnt", "NP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
             + (sx_for(canvas_w, 5) * 2) + pipe_w
             + text_px("barlow_lbl_13.fnt", "30s") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
             + (sx_for(canvas_w, 5) * 2) + pipe_w
-            + (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")
         )
+        psub_w = psub_prefix + (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")
+        psub_lr = psub_prefix + text_px("barlow_sub_17.fnt", "50%-50%")
         psub_limit = sx_for(canvas_w, 222)
         if psub_w > psub_limit:
             fail(f"[{tier_label}] Power Sub-Row W4 budget {psub_w}px > {psub_limit}px")
+        if psub_lr > psub_limit:
+            fail(f"[{tier_label}] Power Sub-Row L/R '50%-50%' budget {psub_lr}px > {psub_limit}px")
 
     # (6) Speed sub-row ("LP 44.4 / AVG 44.4" in sub_17, Tier-1 tighten) stays in fSubVal & Speed vs Grade never collide
     if {"barlow_44.fnt", "barlow_24.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):

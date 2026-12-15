@@ -270,7 +270,7 @@ module PowerDeckRenderer {
         dc.drawText(rightColCx, unitY, rm.fLbl, rm.winUnitStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // 3b. Power Sub-Row: single-line vertical-pipe telemetry "NP 192 | LP 256 | W' 96%" (or "30s")
+    // 3b. Power Sub-Row: single-line vertical-pipe telemetry "NP 192 | LP 256 | <Slot 3>" (W' / Off / L/R 50%-50% / future metrics)
     function drawSubRow(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -280,33 +280,53 @@ module PowerDeckRenderer {
         divCol as Number
     ) as Void {
         var subY = rm.powerSubY;
-        var showWp = session.wPrimeEnabled;
         var is30s = (session.powerSubSlot == 1);
         var wMidLbl = is30s ? rm.w30sMicro : rm.wLpMicro;
         var midRaw = is30s ? session.power30s : session.lapAvgPower;
 
         var npStr = (session.npVal != null) ? (session.npVal as Number).format("%d") : "--";
         var midStr = (midRaw != null) ? (midRaw as Number).format("%d") : "--";
-        var wStr = (session.wPrimePct != null) ? ((session.wPrimePct as Number).format("%d") + "%") : "--";
+
+        // Extensible Slot 3 descriptor (labeled or label-less; alert pill optional)
+        var hasSlot3 = false;
+        var slot3Lbl = "";
+        var slot3LblW = 0;
+        var slot3Val = "--";
+        var slot3Alert = false;
+        var thirdSlot = session.powerThirdSlot;
+        if (thirdSlot == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled) {
+            hasSlot3 = true;
+            slot3Lbl = "W'";
+            slot3LblW = rm.wWPrimeMicro;
+            slot3Val = (session.wPrimePct != null) ? ((session.wPrimePct as Number).format("%d") + "%") : "--";
+            slot3Alert = session.wPrimeLowAlert;
+        } else if (thirdSlot == TelemetrySession.SLOT3_LR_BALANCE) {
+            hasSlot3 = true;
+            slot3Val = (session.lrLeftPct != null && session.lrRightPct != null)
+                ? ((session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%")
+                : "--";
+        }
 
         var vFont = rm.fSubVal;
         var vBase = rm.bSubVal;
         var npW = dc.getTextWidthInPixels(npStr, vFont);
         var midW = dc.getTextWidthInPixels(midStr, vFont);
-        var wW = showWp ? dc.getTextWidthInPixels(wStr, vFont) : 0;
-        var wPad = (showWp && session.wPrimeLowAlert) ? rm.sx(4) : 0;
+        var slot3W = hasSlot3 ? dc.getTextWidthInPixels(slot3Val, vFont) : 0;
+        var slot3Pad = (hasSlot3 && slot3Alert) ? rm.sx(4) : 0;
         var lblGap = rm.sx(3);
         var sepGap = rm.sx(7);
         var pipeW = (rm.canvasW >= 380) ? 2 : 1;
         var maxRowW = rm.sx(222);
 
+        var slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
         var totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-        if (showWp) { totalW += (sepGap * 2) + pipeW + (wPad * 2) + rm.wWPrimeMicro + lblGap + wW; }
+        if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
         if (totalW > maxRowW) {
             sepGap = rm.sx(5);
             lblGap = rm.sx(2);
+            slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
             totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-            if (showWp) { totalW += (sepGap * 2) + pipeW + (wPad * 2) + rm.wWPrimeMicro + lblGap + wW; }
+            if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
         }
         if (totalW > maxRowW) {
             vFont = rm.fLbl;
@@ -314,9 +334,10 @@ module PowerDeckRenderer {
             sepGap = rm.sx(4);
             npW = dc.getTextWidthInPixels(npStr, vFont);
             midW = dc.getTextWidthInPixels(midStr, vFont);
-            wW = showWp ? dc.getTextWidthInPixels(wStr, vFont) : 0;
+            slot3W = hasSlot3 ? dc.getTextWidthInPixels(slot3Val, vFont) : 0;
+            slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
             totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-            if (showWp) { totalW += (sepGap * 2) + pipeW + (wPad * 2) + rm.wWPrimeMicro + lblGap + wW; }
+            if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
         }
 
         var lblY = subY + vBase - rm.bLbl;
@@ -346,25 +367,30 @@ module PowerDeckRenderer {
         dc.drawText(cx, subY, vFont, midStr, Graphics.TEXT_JUSTIFY_LEFT);
         cx += midW + sepGap;
 
-        if (showWp) {
+        if (hasSlot3) {
             dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(pipeW);
             dc.drawLine(cx, pipeTop, cx, pipeBot);
             dc.setPenWidth(1);
             cx += pipeW + sepGap;
 
-            if (session.wPrimeLowAlert) {
+            var valOffX = (slot3LblW > 0) ? (slot3LblW + lblGap) : 0;
+            if (slot3Alert) {
                 var pillPadY = rm.sx(1);
                 dc.setColor(LayoutMetrics.W4_BG, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(cx, subY - pillPadY, rm.wWPrimeMicro + lblGap + wW + (wPad * 2), vBase + rm.sx(3), rm.sx(4));
+                dc.fillRoundedRectangle(cx, subY - pillPadY, slot3ContentW + (slot3Pad * 2), vBase + rm.sx(3), rm.sx(4));
                 dc.setColor(LayoutMetrics.W4_FG, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx + wPad, lblY, rm.fLbl, "W'", Graphics.TEXT_JUSTIFY_LEFT);
-                dc.drawText(cx + wPad + rm.wWPrimeMicro + lblGap, subY, vFont, wStr, Graphics.TEXT_JUSTIFY_LEFT);
+                if (slot3LblW > 0) {
+                    dc.drawText(cx + slot3Pad, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
+                }
+                dc.drawText(cx + slot3Pad + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
             } else {
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx, lblY, rm.fLbl, "W'", Graphics.TEXT_JUSTIFY_LEFT);
+                if (slot3LblW > 0) {
+                    dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                    dc.drawText(cx, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
+                }
                 dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx + rm.wWPrimeMicro + lblGap, subY, vFont, wStr, Graphics.TEXT_JUSTIFY_LEFT);
+                dc.drawText(cx + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
             }
         }
     }
