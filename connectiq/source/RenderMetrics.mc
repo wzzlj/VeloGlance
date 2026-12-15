@@ -58,8 +58,8 @@ class RenderMetrics {
     public var powerY as Number = 127;
     public var powerSubY as Number = 203;
     public var dividerY as Number = 230;
-    public var hrY as Number = 247;
-    public var bottomY as Number = 301;
+    public var hrY as Number = 245;
+    public var bottomY as Number = 297;
 
     // Cached font heights & baselines matching actual BMFont common headers
     public var hPower as Number = 70;
@@ -97,6 +97,9 @@ class RenderMetrics {
     public var wElevUnit as Number = 12;
     public var wVamUnit as Number = 26;
     public var wTempUnit as Number = 15;
+    public var wSpdCompactUnit as Number = 27;
+    public var wDegSub as Number = 6;
+    public var wDegLbl as Number = 5;
 
     // Cached power window unit string ("3s W" / "10s W" / "30s W") & measured width
     private var _cachedWinLabel as String = "";
@@ -171,6 +174,7 @@ class RenderMetrics {
             wElevUnit = dc.getTextWidthInPixels(elevUnitStr, fLbl);
             wVamUnit = dc.getTextWidthInPixels(vamUnitStr, fLbl);
             wTempUnit = dc.getTextWidthInPixels(tempUnitStr, fLbl);
+            wSpdCompactUnit = dc.getTextWidthInPixels(spdCompactUnitStr, fLbl);
             unitsMeasured = true;
         }
     }
@@ -220,6 +224,8 @@ class RenderMetrics {
         wSlashSub     = dc.getTextWidthInPixels("/", fSubVal);
         wPctLbl       = dc.getTextWidthInPixels("%", fLbl);
         wWattLbl      = dc.getTextWidthInPixels("W", fLbl);
+        wDegSub       = dc.getTextWidthInPixels("°", fSubVal);
+        wDegLbl       = dc.getTextWidthInPixels("°", fLbl);
         syncUnitWidths(dc);
         applyCanvasLayout(canvasW, canvasH);
         metricsCached = true;

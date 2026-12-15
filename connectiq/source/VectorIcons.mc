@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
-// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔、电变档位图与相对风向罗盘箭头）
+// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔、严格单调平滑电变档位图与无框飞镖风向箭头）
 // [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView 与 TelemetryBands 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -234,63 +234,65 @@ module VectorIcons {
         fillTri(dc, x + poleW, topY, x + rm.sx(9), topY + rm.sx(2), x + poleW, topY + rm.sx(5));
     }
 
-    // Rotated relative wind compass arrow (headwind=Red down, tailwind=Green up, crosswind=Blue side, disconnected=muted ring)
+    // Resolves semantic wind color shared by dart arrow & wind speed/level numerals (Calm/0 -> muted gray)
+    function resolveWindColor(
+        windType as Number,
+        isRelative as Boolean,
+        isCalm as Boolean,
+        mutedCol as Number,
+        isNight as Boolean
+    ) as Number {
+        if (isCalm || !isRelative) {
+            return mutedCol;
+        }
+        if (windType == EnvironmentEngine.WIND_HEAD) {
+            return isNight ? LayoutMetrics.NIGHT_WIND_HEAD : LayoutMetrics.DAY_WIND_HEAD;
+        }
+        if (windType == EnvironmentEngine.WIND_TAIL) {
+            return isNight ? LayoutMetrics.NIGHT_WIND_TAIL : LayoutMetrics.DAY_WIND_TAIL;
+        }
+        return isNight ? LayoutMetrics.NIGHT_WIND_CROSS : LayoutMetrics.DAY_WIND_CROSS;
+    }
+
+    // Frameless crisp solid wind dart arrow (Calm/0 or missing bearing -> muted dot; mutates _p0.._p3 directly to save VM stack)
     function drawWindArrowIcon(
         dc as Graphics.Dc,
         cx as Number,
         cy as Number,
         r as Number,
         arrowDeg as Number?,
-        windType as Number,
-        isRelative as Boolean,
+        col as Number,
+        isCalm as Boolean,
         trackCol as Number,
-        mutedCol as Number,
-        isNight as Boolean
+        mutedCol as Number
     ) as Void {
-        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(1);
-        dc.drawCircle(cx, cy, r);
-
-        if (arrowDeg == null) {
-            dc.setColor(mutedCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx, cy, (r >= 12) ? 2 : 1);
+        if (isCalm || arrowDeg == null) {
+            dc.setColor(isCalm ? mutedCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(cx, cy, (r >= 9) ? 3 : 2);
             return;
-        }
-
-        var col = mutedCol;
-        if (isRelative) {
-            if (windType == EnvironmentEngine.WIND_HEAD) {
-                col = isNight ? LayoutMetrics.NIGHT_WIND_HEAD : LayoutMetrics.DAY_WIND_HEAD;
-            } else if (windType == EnvironmentEngine.WIND_TAIL) {
-                col = isNight ? LayoutMetrics.NIGHT_WIND_TAIL : LayoutMetrics.DAY_WIND_TAIL;
-            } else {
-                col = isNight ? LayoutMetrics.NIGHT_WIND_CROSS : LayoutMetrics.DAY_WIND_CROSS;
-            }
         }
 
         // Convert clockwise-from-up degrees to screen-space unit vector (sin, -cos)
         var rad = ((arrowDeg as Number).toDouble() * Math.PI) / 180.0d;
         var ux = Math.sin(rad);
         var uy = -Math.cos(rad);
-        var px = -uy;
-        var py = ux;
+        var rf = r.toDouble();
+        var tail = rf * 0.85d;
+        var wing = rf * 0.62d;
 
-        var tipLen = (r - 2).toDouble();
-        var tailLen = (r - 3).toDouble();
-        var wingW = (r.toDouble() * 0.52d);
-        var notchLen = (r.toDouble() * 0.18d);
-
-        var xTip = cx + Math.round(ux * tipLen).toNumber();
-        var yTip = cy + Math.round(uy * tipLen).toNumber();
-        var xWingL = cx + Math.round((-ux * tailLen) + (px * wingW)).toNumber();
-        var yWingL = cy + Math.round((-uy * tailLen) + (py * wingW)).toNumber();
-        var xNotch = cx + Math.round(-ux * notchLen).toNumber();
-        var yNotch = cy + Math.round(-uy * notchLen).toNumber();
-        var xWingR = cx + Math.round((-ux * tailLen) - (px * wingW)).toNumber();
-        var yWingR = cy + Math.round((-uy * tailLen) - (py * wingW)).toNumber();
-
+        _p0[0] = cx + Math.round(ux * rf).toNumber();
+        _p0[1] = cy + Math.round(uy * rf).toNumber();
+        _p1[0] = cx + Math.round((-ux * tail) + (-uy * wing)).toNumber();
+        _p1[1] = cy + Math.round((-uy * tail) + (ux * wing)).toNumber();
+        _p2[0] = cx + Math.round(-ux * (rf * 0.25d)).toNumber();
+        _p2[1] = cy + Math.round(-uy * (rf * 0.25d)).toNumber();
+        _p3[0] = cx + Math.round((-ux * tail) - (-uy * wing)).toNumber();
+        _p3[1] = cy + Math.round((-uy * tail) - (ux * wing)).toNumber();
+        if (_quad == null) {
+            _quad = [_p0, _p1, _p2, _p3] as Array<Graphics.Point2D>;
+        }
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-        fillQuad(dc, xTip, yTip, xWingL, yWingL, xNotch, yNotch, xWingR, yWingR);
+        dc.fillPolygon(_quad as Array<Graphics.Point2D>);
     }
 
     // 7-tier ClimbPro-inspired semantic color mapping for slope wedges
@@ -369,8 +371,20 @@ module VectorIcons {
         }
     }
 
-    // Draws graphic electronic shifting silhouette: left 1..3 chainring bars + right 7..13 stepped cassette bars.
-    // Active chainring & cog pop taller (+sx(4)) in vivid MIP Blue/Sky Blue; disconnected renders muted silhouette.
+    // Computes smoothly tapered rear cassette cog bar height using rounded linear interpolation
+    // Guarantees strictly monotonic bar-by-bar taper across 7..13-speed cassettes when (baseMaxH - baseMinH) >= (rMax - 1).
+    function computeCassetteBarHeight(r as Number, rMax as Number, baseMaxH as Number, baseMinH as Number) as Number {
+        if (rMax <= 1) {
+            return baseMaxH;
+        }
+        var span = rMax - 1;
+        var drop = Math.round(((r - 1) * (baseMaxH - baseMinH)).toFloat() / span.toFloat()).toNumber();
+        var h = baseMaxH - drop;
+        return (h < baseMinH) ? baseMinH : h;
+    }
+
+    // Draws graphic electronic shifting silhouette: left 1..3 chainring bars + right 7..13 smoothly tapered cassette bars.
+    // Active chainring & cog pop taller (+sx(3)) in vivid MIP Blue/Sky Blue; disconnected renders muted silhouette.
     function drawGearGraphic(
         dc as Graphics.Dc,
         frontIdx as Number?,
@@ -395,13 +409,13 @@ module VectorIcons {
             ? (rearMax as Number)
             : 12;
 
-        var hiPop = rm.sx(4);
+        var hiPop = rm.sx(3);
         var capH = rm.sx(18);
         if (maxH < capH) { capH = maxH; }
         var baseMaxH = capH - hiPop;
-        var baseMinH = rm.sx(8);
+        var baseMinH = rm.sx(3);
         if (baseMaxH < baseMinH + 2) {
-            baseMinH = (baseMaxH > 4) ? (baseMaxH - 2) : 2;
+            baseMinH = (baseMaxH > 3) ? (baseMaxH - 2) : 1;
         }
 
         var gapFR = rm.sx(4);
@@ -429,11 +443,11 @@ module VectorIcons {
         var activeCol = isNight ? LayoutMetrics.NIGHT_GEAR_ACTIVE : LayoutMetrics.DAY_GEAR_ACTIVE;
         var cx = startX;
 
-        // Left: front chainrings (inner/small shorter -> outer/big taller)
+        // Left: front chainrings (inner/small ~67% height -> outer/big 100% height)
         for (var f = 1; f <= fMax; f += 1) {
             var fh = (fMax == 1)
                 ? baseMaxH
-                : (baseMinH + (((baseMaxH - baseMinH) * (45 + ((f - 1) * 55) / (fMax - 1))) / 100));
+                : (baseMinH + Math.round(((baseMaxH - baseMinH) * (58 + ((f - 1) * 42) / (fMax - 1))).toFloat() / 100.0).toNumber());
             var isActF = (frontIdx != null && (frontIdx as Number) == f);
             if (isActF) { fh += hiPop; }
             dc.setColor(isActF ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
@@ -442,11 +456,10 @@ module VectorIcons {
         }
 
         cx = startX + fTotalW + gapFR;
-        var rSpan = (rMax > 1) ? (rMax - 1) : 1;
 
-        // Right: rear cassette stepped from largest cog (1, left) down to smallest cog (rMax, right)
+        // Right: rear cassette strictly tapered bar-by-bar from largest cog (1, left) down to smallest cog (rMax, right)
         for (var r = 1; r <= rMax; r += 1) {
-            var rh = baseMaxH - (((r - 1) * (baseMaxH - baseMinH)) / rSpan);
+            var rh = computeCassetteBarHeight(r, rMax, baseMaxH, baseMinH);
             var isActR = (rearIdx != null && (rearIdx as Number) == r);
             if (isActR) { rh += hiPop; }
             dc.setColor(isActR ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);

@@ -8,6 +8,7 @@
         <property id="powerSubLeft" type="number">0</property>
         <property id="powerSubMid" type="number">1</property>
         <property id="powerSubRight" type="number">2</property>
+        <property id="sparklineMode" type="number">0</property>
         <property id="bottomMid" type="number">0</property>
         <property id="bottomRight" type="number">1</property>
         <property id="criticalPower" type="number">0</property>
@@ -25,6 +26,8 @@
             <settingConfig type="list">
                 <listEntry value="3">@Strings.PowerMode3s</listEntry>
                 <listEntry value="1">@Strings.PowerMode1s</listEntry>
+                <listEntry value="10">@Strings.PowerMode10s</listEntry>
+                <listEntry value="30">@Strings.PowerMode30s</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.speedSubLeft" title="@Strings.SpeedSubLeftTitle">
@@ -37,7 +40,8 @@
             <settingConfig type="list">
                 <listEntry value="0">@Strings.GradeSubSlotWedge</listEntry>
                 <listEntry value="1">@Strings.GradeSubSlotGear</listEntry>
-                <listEntry value="2">@Strings.GradeSubSlotWeather</listEntry>
+                <listEntry value="2">@Strings.GradeSubSlotWindLevel</listEntry>
+                <listEntry value="3">@Strings.GradeSubSlotWindSpeed</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerSubLeft" title="@Strings.PowerSubLeftTitle">
@@ -80,6 +84,12 @@
                 <listEntry value="7">@Strings.PSubIf</listEntry>
                 <listEntry value="8">@Strings.PSubTss</listEntry>
                 <listEntry value="9">@Strings.PSubCal</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.sparklineMode" title="@Strings.SparklineTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.SparkHr</listEntry>
+                <listEntry value="1">@Strings.SparkPower</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.bottomMid" title="@Strings.BottomMidTitle">

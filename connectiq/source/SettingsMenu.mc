@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Activity/Application.Properties/Lang/UserProfile/WatchUi、PowerEngine、TelemetrySession 与 Rez.Strings
-// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 12 项机上三语 Menu2 界面
+// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 13 项机上三语 Menu2 界面
 // [POS]: connectiq/source 的机上设置界面模块，由 VeloGlanceApp.getSettingsView 按需实例化（不常驻 DataField 堆内存）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -11,7 +11,7 @@ import Toybox.WatchUi;
 
 // On-device native Menu2 settings screen kept 1:1 identical in order, titles & option labels with settings.xml.
 class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
-    static const WIN_CHOICES = [3, 1];
+    static const WIN_CHOICES = [3, 1, 10, 30];
     static const SPEED_LEFT_CHOICES = [
         TelemetrySession.SPEED_LEFT_LP,
         TelemetrySession.SPEED_LEFT_MAX
@@ -19,7 +19,12 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     static const GRADE_SUB_CHOICES = [
         TelemetrySession.GRADE_SUB_WEDGE,
         TelemetrySession.GRADE_SUB_GEAR,
-        TelemetrySession.GRADE_SUB_WEATHER
+        TelemetrySession.GRADE_SUB_WIND_LEVEL,
+        TelemetrySession.GRADE_SUB_WIND_SPEED
+    ];
+    static const SPARK_CHOICES = [
+        TelemetrySession.SPARK_HR,
+        TelemetrySession.SPARK_POWER
     ];
     static const PSUB_CHOICES = [
         TelemetrySession.PSUB_NP,
@@ -62,7 +67,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 3. Primary Power Window (3s / 1s)
+        // 3. Primary Power Window (3s / 1s / 10s / 30s)
         var win = TelemetrySession.resolvePowerWindowProp();
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerModeTitle) as String,
@@ -80,8 +85,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 5. Grade Sub-Slot (Slope Graphic / Gear Graphic+2-9 / Temp+Wind)
-        var gradeSub = TelemetrySession.resolveBoundedProp("gradeSubSlot", TelemetrySession.GRADE_SUB_WEDGE, 0, 2);
+        // 5. Grade Sub-Slot (Slope Graphic / Gear Graphic+2-9 / Temp+Wind Level / Temp+Wind Speed)
+        var gradeSub = TelemetrySession.resolveBoundedProp("gradeSubSlot", TelemetrySession.GRADE_SUB_WEDGE, 0, 3);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.GradeSubSlotTitle) as String,
             formatGradeSubSlotLabel(gradeSub),
@@ -112,7 +117,16 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 9-10. Bottom Bar Mid / Right (unified 6-option pool)
+        // 9. Divider Sparkline (HR Sparkline / Zwift P2 Power Micro-Bars)
+        var spark = TelemetrySession.resolveBoundedProp("sparklineMode", TelemetrySession.SPARK_HR, 0, 1);
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.SparklineTitle) as String,
+            formatSparklineLabel(spark),
+            :sparklineMode,
+            null
+        ));
+
+        // 10-11. Bottom Bar Mid / Right (unified 6-option pool)
         var bMid = TelemetrySession.resolveBoundedProp("bottomMid", TelemetrySession.BOT_ASCENT, 0, 5);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.BottomMidTitle) as String,
@@ -197,7 +211,10 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     }
 
     static function formatWindowLabel(win as Number) as String {
-        return WatchUi.loadResource((win == 1) ? Rez.Strings.PowerMode1s : Rez.Strings.PowerMode3s) as String;
+        if (win == 1)  { return WatchUi.loadResource(Rez.Strings.PowerMode1s) as String; }
+        if (win == 10) { return WatchUi.loadResource(Rez.Strings.PowerMode10s) as String; }
+        if (win == 30) { return WatchUi.loadResource(Rez.Strings.PowerMode30s) as String; }
+        return WatchUi.loadResource(Rez.Strings.PowerMode3s) as String;
     }
 
     static function formatSpeedLeftLabel(slot as Number) as String {
@@ -208,10 +225,17 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         if (slot == TelemetrySession.GRADE_SUB_GEAR) {
             return WatchUi.loadResource(Rez.Strings.GradeSubSlotGear) as String;
         }
-        if (slot == TelemetrySession.GRADE_SUB_WEATHER) {
-            return WatchUi.loadResource(Rez.Strings.GradeSubSlotWeather) as String;
+        if (slot == TelemetrySession.GRADE_SUB_WIND_LEVEL) {
+            return WatchUi.loadResource(Rez.Strings.GradeSubSlotWindLevel) as String;
+        }
+        if (slot == TelemetrySession.GRADE_SUB_WIND_SPEED) {
+            return WatchUi.loadResource(Rez.Strings.GradeSubSlotWindSpeed) as String;
         }
         return WatchUi.loadResource(Rez.Strings.GradeSubSlotWedge) as String;
+    }
+
+    static function formatSparklineLabel(mode as Number) as String {
+        return WatchUi.loadResource((mode == TelemetrySession.SPARK_POWER) ? Rez.Strings.SparkPower : Rez.Strings.SparkHr) as String;
     }
 
     static function formatPowerSubLabel(mode as Number) as String {
@@ -268,7 +292,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             writeProp("speedSubLeft", nxt);
             item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt));
         } else if (id == :gradeSubSlot) {
-            var cur = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 2);
+            var cur = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.GRADE_SUB_CHOICES);
             writeProp("gradeSubSlot", nxt);
             item.setSubLabel(VeloGlanceSettingsMenu.formatGradeSubSlotLabel(nxt));
@@ -278,6 +302,11 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             cyclePowerSub(item, "powerSubMid", TelemetrySession.PSUB_LP);
         } else if (id == :powerSubRight) {
             cyclePowerSub(item, "powerSubRight", TelemetrySession.PSUB_WPRIME);
+        } else if (id == :sparklineMode) {
+            var cur = TelemetrySession.resolveBoundedProp("sparklineMode", 0, 0, 1);
+            var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SPARK_CHOICES);
+            writeProp("sparklineMode", nxt);
+            item.setSubLabel(VeloGlanceSettingsMenu.formatSparklineLabel(nxt));
         } else if (id == :bottomMid) {
             cycleBottomSlot(item, "bottomMid", TelemetrySession.BOT_ASCENT);
         } else if (id == :bottomRight) {

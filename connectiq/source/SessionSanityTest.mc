@@ -687,31 +687,31 @@ module SessionSanityTest {
         var s = new TelemetrySession();
         s.clearCheckpoint();
         // Invalid HR samples (null, 0, 255 sentinel) must be ignored
-        s.recordHrSample(null, 1);
-        s.recordHrSample(0, 2);
-        s.recordHrSample(255, 3);
-        if (s.hrHistCnt != 0) {
+        s.trendEngine.recordHrSample(null, 1);
+        s.trendEngine.recordHrSample(0, 2);
+        s.trendEngine.recordHrSample(255, 3);
+        if (s.trendEngine.hrHistCnt != 0) {
             logger.error("Expected invalid HR samples not to populate sparkline ring buffer");
             return false;
         }
         // Same-second dedup: pushing twice at wallSec=10 records once
-        s.recordHrSample(140, 10);
-        s.recordHrSample(145, 10);
-        if (s.hrHistCnt != 1 || s.hrHist[0] != 140) {
+        s.trendEngine.recordHrSample(140, 10);
+        s.trendEngine.recordHrSample(145, 10);
+        if (s.trendEngine.hrHistCnt != 1 || s.trendEngine.hrHist[0] != 140) {
             logger.error("Expected 1 Hz wall-clock dedup in HR sparkline ring buffer");
             return false;
         }
-        // 40 valid 1 Hz samples wrap cleanly around HR_HIST_SIZE=36
+        // 40 valid 1 Hz samples wrap cleanly around TrendEngine.HR_HIST_SIZE=36
         for (var t = 11; t <= 50; t += 1) {
-            s.recordHrSample(120 + (t % 50), t);
+            s.trendEngine.recordHrSample(120 + (t % 50), t);
         }
-        if (s.hrHistCnt != TelemetrySession.HR_HIST_SIZE) {
-            logger.error("Expected HR ring buffer count capped at 36, got: " + s.hrHistCnt);
+        if (s.trendEngine.hrHistCnt != TrendEngine.HR_HIST_SIZE) {
+            logger.error("Expected HR ring buffer count capped at 36, got: " + s.trendEngine.hrHistCnt);
             return false;
         }
         // resetActivityState() clears ring buffer cleanly
         s.resetActivityState();
-        if (s.hrHistCnt != 0 || s.hrHistIdx != 0) {
+        if (s.trendEngine.hrHistCnt != 0 || s.trendEngine.hrHistIdx != 0) {
             logger.error("Expected resetActivityState() to clear HR sparkline history");
             return false;
         }
@@ -728,11 +728,11 @@ module SessionSanityTest {
         rm.applyCanvasLayout(246, 322);
 
         if (rm.isCompact || rm.centerX != 123 || rm.marginX != 12 || rm.marginRight != 234 ||
-            rm.barMarginX != 9 || rm.marginY != 6 || rm.speedBarH != 2 ||
+            rm.barMarginX != 9 || rm.marginY != 10 || rm.speedBarH != 2 ||
             rm.p2BarX != 13 || rm.p2BarW != 220 || rm.p2BarH != 6 || rm.p2BarActiveH != 10 || rm.p2BarR != 3 ||
             rm.topBarH != 23 || rm.speedBarY != 23 || rm.speedY != 33 || rm.spdSubY != 85 ||
             rm.p2Y != 113 || rm.powerY != 127 || rm.powerSubY != 203 || rm.dividerY != 230 ||
-            rm.hrY != 247 || rm.bottomY != 301) {
+            rm.hrY != 245 || rm.bottomY != 297) {
             logger.error("Edge 540 246x322 anchor drift detected: top=" + rm.topBarH + " spd=" + rm.speedY +
                 " p2=" + rm.p2Y + " pwr=" + rm.powerY + " div=" + rm.dividerY + " hr=" + rm.hrY + " bot=" + rm.bottomY);
             return false;

@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与六大领域引擎
-// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、统一 10 项功率副行槽位、6 项底栏槽位、速度/坡度槽位、懒加载 ANT+ 左右平衡与气象缓存
+// [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与七大领域引擎
+// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、统一 10 项功率副行槽位、6 项底栏槽位、速度/坡度 4 模式、心率/功率波形切换、懒加载 ANT+ 左右平衡与气象缓存
 // [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -20,10 +20,15 @@ class TelemetrySession {
     public static const SPEED_LEFT_LP = 0;
     public static const SPEED_LEFT_MAX = 1;
 
-    // Grade Sub-Slot options (0=Slope Wedge, 1=Gear Graphic+Num, 2=Temp+Wind)
+    // Grade Sub-Slot options (0=Slope Wedge, 1=Gear Graphic+Num, 2=Temp+Wind Level, 3=Temp+Wind Speed)
     public static const GRADE_SUB_WEDGE = 0;
     public static const GRADE_SUB_GEAR = 1;
-    public static const GRADE_SUB_WEATHER = 2;
+    public static const GRADE_SUB_WIND_LEVEL = 2;
+    public static const GRADE_SUB_WIND_SPEED = 3;
+
+    // Divider Sparkline options (0=HR Sparkline, 1=Zwift P2 Power Micro-Bars)
+    public static const SPARK_HR = 0;
+    public static const SPARK_POWER = 1;
 
     // Unified 10-option Power Sub-Row pool shared across Left / Mid / Right slots
     public static const PSUB_NP = 0;
@@ -60,6 +65,7 @@ class TelemetrySession {
     public var gradeEngine as GradeEngine;
     public var powerBalanceEngine as PowerBalanceEngine;
     public var environmentEngine as EnvironmentEngine;
+    public var trendEngine as TrendEngine;
     private var _bikePower as AntPlus.BikePower? = null;
 
     // Typed telemetry readouts consumed by VeloGlanceView / renderers
@@ -77,6 +83,7 @@ class TelemetrySession {
     public var powerSubLeft as Number = PSUB_NP;
     public var powerSubMid as Number = PSUB_LP;
     public var powerSubRight as Number = PSUB_WPRIME;
+    public var sparklineMode as Number = SPARK_HR;
     public var bottomMid as Number = BOT_ASCENT;
     public var bottomRight as Number = BOT_ALTITUDE;
     public var npVal as Number? = null;
@@ -101,18 +108,16 @@ class TelemetrySession {
     public var destDistKm as Float? = null;
     public var weatherTempC as Float? = null;
     public var windArrowDeg as Number? = null;
+    public var windSpeedMps as Float? = null;
+    public var windBeaufort as Number? = null;
+    public var windIsCalm as Boolean = false;
     public var windType as Number = EnvironmentEngine.WIND_CROSS;
     public var windIsRelative as Boolean = false;
     private var _maxPowerHighWater as Number = 0;
     private var _maxSpeedHighWaterMps as Float = 0.0;
-    public static const HR_HIST_SIZE = 36;
 
     public var hrVal as Number? = null;
     public var hrZone as Number = 0; // 0 = unavailable, 1..5 = Z1..Z5
-    public var hrHist as Array<Number> = new Array<Number>[36];
-    public var hrHistIdx as Number = 0;
-    public var hrHistCnt as Number = 0;
-    private var _lastHrHistSec as Number = -1;
     public var cadenceVal as Number? = null;
     public var gradeVal as Float? = null;
     public var distanceKm as Float? = null;
@@ -151,6 +156,7 @@ class TelemetrySession {
         gradeEngine = new GradeEngine();
         powerBalanceEngine = new PowerBalanceEngine();
         environmentEngine = new EnvironmentEngine();
+        trendEngine = new TrendEngine();
         loadHrZones();
         reloadSettings();
     }
@@ -275,7 +281,7 @@ class TelemetrySession {
     static function resolvePowerWindowProp() as Number {
         var w = 3;
         try { w = coerceNumberProp(Properties.getValue("powerWindow"), 3); } catch (e) {}
-        return (w == 1) ? 1 : 3;
+        return (w == 1 || w == 10 || w == 30) ? w : 3;
     }
 
     static function resolveBoundedProp(key as String, fallback as Number, minVal as Number, maxVal as Number) as Number {
@@ -298,10 +304,11 @@ class TelemetrySession {
         else if (wPrime > 50000) { wPrime = 50000; }
 
         speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_MAX);
-        gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WEATHER);
+        gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WIND_SPEED);
         powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_CAL);
         powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_CAL);
         powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_CAL);
+        sparklineMode = resolveBoundedProp("sparklineMode", SPARK_HR, SPARK_HR, SPARK_POWER);
         bottomMid = resolveBoundedProp("bottomMid", BOT_ASCENT, BOT_ASCENT, BOT_DEST);
         bottomRight = resolveBoundedProp("bottomRight", BOT_ALTITUDE, BOT_ASCENT, BOT_DEST);
 
@@ -463,13 +470,12 @@ class TelemetrySession {
     }
 
     function resetActivityState() as Void {
-        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset(); powerBalanceEngine.reset(); environmentEngine.reset();
+        powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset(); powerBalanceEngine.reset(); environmentEngine.reset(); trendEngine.reset();
         clearCheckpoint();
         _rideValidDistM = 0.0d; _rideValidTimeMs = 0.0d;
         _lastSpeedTimerMs = -1; _maxSeenTimerMs = -1; _lastRideDistM = null;
         _baselineReady = false; _lapExplicitlyMarked = false;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
-        hrHistIdx = 0; hrHistCnt = 0; _lastHrHistSec = -1;
         speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
         distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
@@ -555,7 +561,10 @@ class TelemetrySession {
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
         pollPowerBalance(info.currentPower, nowMs);
-        environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, gradeSubSlot == GRADE_SUB_WEATHER);
+        var usesWeather = (gradeSubSlot == GRADE_SUB_WIND_LEVEL || gradeSubSlot == GRADE_SUB_WIND_SPEED);
+        environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, usesWeather);
+        var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
+        trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
 
         if (isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
@@ -575,7 +584,7 @@ class TelemetrySession {
         var rawHr = info.currentHeartRate;
         hrVal = (rawHr != null && (rawHr as Number) > 0 && (rawHr as Number) <= MAX_VALID_HR) ? rawHr : null;
         hrZone = resolveHrZone(hrVal);
-        recordHrSample(hrVal, nowMs / 1000);
+        trendEngine.recordHrSample(hrVal, nowMs / 1000);
 
         var rawCad = info.currentCadence;
         cadenceVal = (rawCad != null && (rawCad as Number) >= 0 && (rawCad as Number) <= MAX_VALID_CADENCE) ? rawCad : null;
@@ -673,22 +682,6 @@ class TelemetrySession {
         }
     }
 
-    // 1 Hz wall-clock ring buffer for floating E3 HR trend sparkline (updates live while riding & pausing)
-    function recordHrSample(hr as Number?, wallSec as Number) as Void {
-        if (hr == null || (hr as Number) <= 0 || (hr as Number) > MAX_VALID_HR) {
-            return;
-        }
-        if (wallSec == _lastHrHistSec) {
-            return;
-        }
-        _lastHrHistSec = wallSec;
-        hrHist[hrHistIdx] = hr as Number;
-        hrHistIdx = (hrHistIdx + 1) % HR_HIST_SIZE;
-        if (hrHistCnt < HR_HIST_SIZE) {
-            hrHistCnt += 1;
-        }
-    }
-
     private function syncEngineOutputs() as Void {
         powerVal = powerEngine.displayPower; power30s = powerEngine.power30s;
         powerZone = powerEngine.currentZone; zoneSec = powerEngine.zoneSec; powerWinLabel = powerEngine.windowLabel;
@@ -703,6 +696,9 @@ class TelemetrySession {
         gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
         weatherTempC = environmentEngine.tempC;
         windArrowDeg = environmentEngine.windArrowDeg;
+        windSpeedMps = environmentEngine.windSpeedMps;
+        windBeaufort = environmentEngine.windBeaufort;
+        windIsCalm = environmentEngine.windIsCalm;
         windType = environmentEngine.windType;
         windIsRelative = environmentEngine.windIsRelative;
     }

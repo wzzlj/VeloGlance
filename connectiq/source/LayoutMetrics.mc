@@ -11,11 +11,11 @@ module LayoutMetrics {
     const CANVAS_H = 322;
     const CENTER_X = 123;
 
-    // Optical outer frame: 12 px primary side margins, 9 px footer bounds, 6 px bottom margin
+    // Optical outer frame: 12 px primary side margins, 9 px footer bounds, 10 px bottom margin
     const MARGIN_X = 12;
     const MARGIN_RIGHT = 234;
     const BAR_MARGIN_X = 9;
-    const MARGIN_Y = 6;
+    const MARGIN_Y = 10;
 
     // Top 2px slanted Live Speed accent bar flush below obsidian top bar
     const SPEED_BAR_H = 2;

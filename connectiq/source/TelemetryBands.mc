@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang/Math/System、TelemetrySession、RenderMetrics、VectorIcons、PowerDeckRenderer 与 LayoutMetrics
-// [OUTPUT]: 导出无状态 TelemetryBands 渲染模块（顶栏含 12h AM/PM 与佳明上标小时圈时、速度、坡度、E3 悬浮心率折线/心率踏频、底栏与分屏紧凑布局）
+// [OUTPUT]: 导出无状态 TelemetryBands 渲染模块（顶栏含 12h AM/PM 与佳明上标小时圈时、速度、坡度 4 模式、心率踏频与分屏紧凑布局）
 // [POS]: connectiq/source 的扁平带级绘制层，由 VeloGlanceView.onUpdate 逐段直接调度以严控 VM 栈深度
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -384,15 +384,13 @@ module TelemetryBands {
         dc.drawText(rx, rm.spdSubY, sFont, avgStr, Graphics.TEXT_JUSTIFY_LEFT);
     }
 
-    // 2b. Right Motion Band: Italic Grade + "%" + ClimbPro slope wedge
+    // 2b. Right Motion Band: Italic Grade + "%" (sub-slots dispatched flatly from VeloGlanceView to keep VM stack tiny)
     function drawGrade(
         dc as Graphics.Dc,
         session as TelemetrySession,
         rm as RenderMetrics,
         fg as Number,
-        muted as Number,
-        track as Number,
-        isNight as Boolean
+        muted as Number
     ) as Void {
         var gNumStr = "--";
         var hasGrade = (session.gradeVal != null);
@@ -417,174 +415,180 @@ module TelemetryBands {
         dc.drawText(gStartX, gNumY, rm.fGrade, gNumStr, Graphics.TEXT_JUSTIFY_LEFT);
         dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(gStartX + numW + gOver + gPad, gNumY + (rm.hGrade - gPad) - rm.bLbl, rm.fLbl, "%", Graphics.TEXT_JUSTIFY_LEFT);
-
-        var wedgeBaseY = rm.spdSubY + rm.bSubVal;
-        var gSubMode = session.gradeSubSlot;
-        if (gSubMode == TelemetrySession.GRADE_SUB_GEAR) {
-            // Expanded 66px box: bold full-width gear graphic above + "2-9" bottom-aligned flush with LP/AVG baseline
-            var gearBoxL = rm.sx(168);
-            var numY = wedgeBaseY - rm.bLbl;
-            var gearBotY = numY - rm.sx(3);
-            var gearMaxH = gearBotY - (gNumY + rm.hGrade) - rm.sx(4);
-            VectorIcons.drawGearGraphic(
-                dc,
-                session.frontGearIdx,
-                session.frontGearMax,
-                session.rearGearIdx,
-                session.rearGearMax,
-                gearBoxL,
-                rm.marginRight,
-                gearBotY,
-                gearMaxH,
-                track,
-                isNight,
-                rm
-            );
-            var hasRear = (session.rearGearIdx != null);
-            var gearStr = "--";
-            if (hasRear) {
-                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                    gearStr = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
-                } else {
-                    var rMaxG = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-                    gearStr = (session.rearGearIdx as Number).format("%d") + "/" + rMaxG.format("%d");
-                }
-            }
-            dc.setColor(hasRear ? fg : muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText((gearBoxL + rm.marginRight) / 2, numY, rm.fLbl, gearStr, Graphics.TEXT_JUSTIFY_CENTER);
-        } else if (gSubMode == TelemetrySession.GRADE_SUB_WEATHER) {
-            // Expanded 66px box: left relative wind compass arrow + right ambient temperature (°C / °F) flush with LP/AVG
-            var wBoxL = rm.sx(168);
-            var windR = rm.sx(9);
-            var windCx = wBoxL + windR + rm.sx(1);
-            var windCy = wedgeBaseY - windR;
-            VectorIcons.drawWindArrowIcon(
-                dc,
-                windCx,
-                windCy,
-                windR,
-                session.windArrowDeg,
-                session.windType,
-                session.windIsRelative,
-                track,
-                muted,
-                isNight
-            );
-            var hasTemp = (session.weatherTempC != null);
-            var tNumStr = "--";
-            if (hasTemp) {
-                var tc = session.weatherTempC as Float;
-                var tDisp = rm.isStatuteTemp ? ((tc * 1.8) + 32.0) : tc;
-                tNumStr = Math.round(tDisp).toNumber().format("%d");
-            }
-            var tFont = rm.fSubVal;
-            var tBase = rm.bSubVal;
-            var tNumW = dc.getTextWidthInPixels(tNumStr, tFont);
-            var tAvail = rm.marginRight - (windCx + windR + rm.sx(3));
-            var tUnitW = hasTemp ? rm.wTempUnit : 0;
-            if ((tNumW + tUnitW) > tAvail) {
-                tFont = rm.fLbl;
-                tBase = rm.bLbl;
-                tNumW = dc.getTextWidthInPixels(tNumStr, tFont);
-            }
-            var tY = wedgeBaseY - tBase;
-            var uY = wedgeBaseY - rm.bLbl;
-            if (hasTemp) {
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(rm.marginRight, uY, rm.fLbl, rm.tempUnitStr, Graphics.TEXT_JUSTIFY_RIGHT);
-                dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(rm.marginRight - tUnitW, tY, tFont, tNumStr, Graphics.TEXT_JUSTIFY_RIGHT);
-            } else {
-                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(rm.marginRight, tY, tFont, tNumStr, Graphics.TEXT_JUSTIFY_RIGHT);
-            }
-        } else {
-            VectorIcons.drawGradeWedge(
-                dc,
-                session.gradeVal,
-                rm.sx(177),
-                rm.marginRight,
-                wedgeBaseY,
-                wedgeBaseY - (gNumY + rm.hGrade) - rm.sx(5),
-                rm.sx(3),
-                track,
-                isNight
-            );
-        }
     }
 
-    // 4a. Floating E3 36s HR Zone Sparkline (no gray horizontal baseline; dynamic >=20bpm span; 1 Hz endpoint pulse)
-    function drawHrSparkline(
+    function drawGradeWedge(
         dc as Graphics.Dc,
         session as TelemetrySession,
         rm as RenderMetrics,
+        track as Number,
         isNight as Boolean
     ) as Void {
-        var cnt = session.hrHistCnt;
-        if (cnt <= 0) {
-            return;
-        }
-        var hrPalette = isNight ? LayoutMetrics.NIGHT_HR_ZONE_COLORS : LayoutMetrics.HR_ZONE_COLORS;
-        var cap = TelemetrySession.HR_HIST_SIZE;
-        var startIdx = (cnt < cap) ? 0 : session.hrHistIdx;
-        var xLeft = rm.marginX;
-        var spanW = rm.marginRight - xLeft;
-        var plotH = rm.sx(12);
-        var yTop = rm.dividerY - (plotH / 2);
-
-        if (cnt == 1) {
-            var h0 = session.hrHist[startIdx];
-            var z0 = session.resolveHrZone(h0);
-            var c0 = (z0 >= 1 && z0 <= 5) ? hrPalette[z0 - 1] : (isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED);
-            dc.setColor(c0, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(rm.marginRight, rm.dividerY, rm.sx(2));
-            return;
-        }
-
-        // Dynamic auto-range over visible samples with minimum 20 bpm vertical span
-        var minH = 999;
-        var maxH = 0;
-        for (var i = 0; i < cnt; i += 1) {
-            var v = session.hrHist[(startIdx + i) % cap];
-            if (v < minH) { minH = v; }
-            if (v > maxH) { maxH = v; }
-        }
-        var spanH = maxH - minH;
-        if (spanH < 20) {
-            var pad = (20 - spanH) / 2;
-            minH -= pad;
-            spanH = 20;
-        }
-
-        var denom = (cnt > 1) ? (cnt - 1) : 1;
-        var prevX = xLeft;
-        var firstV = session.hrHist[startIdx];
-        var prevY = yTop + plotH - (((firstV - minH) * plotH) / spanH);
-
-        dc.setPenWidth(rm.sx(2));
-        var lastCol = isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED;
-        for (var k = 1; k < cnt; k += 1) {
-            var v = session.hrHist[(startIdx + k) % cap];
-            var curX = xLeft + ((k * spanW) / denom);
-            var curY = yTop + plotH - (((v - minH) * plotH) / spanH);
-            if (curY < yTop) { curY = yTop; }
-            if (curY > yTop + plotH) { curY = yTop + plotH; }
-            var z = session.resolveHrZone(v);
-            lastCol = (z >= 1 && z <= 5) ? hrPalette[z - 1] : (isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED);
-            dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(prevX, prevY, curX, curY);
-            prevX = curX;
-            prevY = curY;
-        }
-        dc.setPenWidth(1);
-
-        // 1 Hz subtle breathing heartbeat dot at rightmost live HR sample
-        var pulseR = ((session.hrHistIdx % 2) == 0) ? rm.sx(3) : rm.sx(2);
-        dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(prevX, prevY, pulseR);
+        var wedgeBaseY = rm.spdSubY + rm.bSubVal;
+        var gBotY = rm.speedY + rm.sx(2) + rm.hGrade;
+        VectorIcons.drawGradeWedge(
+            dc,
+            session.gradeVal,
+            rm.sx(177),
+            rm.marginRight,
+            wedgeBaseY,
+            wedgeBaseY - gBotY - rm.sx(5),
+            rm.sx(3),
+            track,
+            isNight
+        );
     }
 
-    // 4. Floating E3 HR Sparkline + Symmetrical Italic HR (ECG Heart) / Tall AA Slash / Cadence (Crank)
+    function drawGradeGear(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        fg as Number,
+        muted as Number,
+        track as Number,
+        isNight as Boolean
+    ) as Void {
+        var wedgeBaseY = rm.spdSubY + rm.bSubVal;
+        var gearBoxL = rm.sx(168);
+        var numY = wedgeBaseY - rm.bLbl;
+        var gearBotY = numY - rm.sx(3);
+        var gearMaxH = gearBotY - (rm.speedY + rm.sx(2) + rm.hGrade) - rm.sx(4);
+        VectorIcons.drawGearGraphic(
+            dc,
+            session.frontGearIdx,
+            session.frontGearMax,
+            session.rearGearIdx,
+            session.rearGearMax,
+            gearBoxL,
+            rm.marginRight,
+            gearBotY,
+            gearMaxH,
+            track,
+            isNight,
+            rm
+        );
+        var hasRear = (session.rearGearIdx != null);
+        var gearStr = "--";
+        if (hasRear) {
+            if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                gearStr = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
+            } else {
+                var rMaxG = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+                gearStr = (session.rearGearIdx as Number).format("%d") + "/" + rMaxG.format("%d");
+            }
+        }
+        dc.setColor(hasRear ? fg : muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText((gearBoxL + rm.marginRight) / 2, numY, rm.fLbl, gearStr, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // W1 + U1 single-row: "19° [dart] 2" (temp with pure '°' + frameless wind dart + Beaufort 0..12)
+    function drawGradeWindLevel(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        fg as Number,
+        muted as Number,
+        track as Number,
+        isNight as Boolean
+    ) as Void {
+        var wedgeBaseY = rm.spdSubY + rm.bSubVal;
+        var boxW = rm.marginRight - rm.sx(168);
+        var hasTemp = (session.weatherTempC != null);
+        var tempStr = "--";
+        if (hasTemp) {
+            var tc = session.weatherTempC as Float;
+            var tDisp = rm.isStatuteTemp ? ((tc * 1.8) + 32.0) : tc;
+            tempStr = Math.round(tDisp).toNumber().format("%d") + "°";
+        }
+        var hasBft = (session.windBeaufort != null);
+        var bftStr = hasBft ? (session.windBeaufort as Number).format("%d") : "--";
+
+        var wFont = rm.fSubVal;
+        var wBase = rm.bSubVal;
+        var dartR = rm.sx(6);
+        var gapL = rm.sx(4);
+        var gapR = rm.sx(3);
+        var tempW = dc.getTextWidthInPixels(tempStr, wFont);
+        var totW = tempW + gapL + (dartR * 2) + gapR + dc.getTextWidthInPixels(bftStr, wFont);
+        if (totW > boxW) {
+            wFont = rm.fLbl;
+            wBase = rm.bLbl;
+            dartR = rm.sx(5);
+            gapL = rm.sx(3);
+            gapR = rm.sx(2);
+            tempW = dc.getTextWidthInPixels(tempStr, wFont);
+            totW = tempW + gapL + (dartR * 2) + gapR + dc.getTextWidthInPixels(bftStr, wFont);
+        }
+
+        var x0 = rm.marginRight - totW;
+        var tY = wedgeBaseY - wBase;
+        dc.setColor(hasTemp ? fg : muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x0, tY, wFont, tempStr, Graphics.TEXT_JUSTIFY_LEFT);
+
+        var windCol = VectorIcons.resolveWindColor(session.windType, session.windIsRelative, session.windIsCalm, muted, isNight);
+        VectorIcons.drawWindArrowIcon(
+            dc, x0 + tempW + gapL + dartR, wedgeBaseY - (wBase / 2), dartR,
+            session.windArrowDeg, windCol, session.windIsCalm, track, muted
+        );
+        dc.setColor((hasBft && !session.windIsCalm) ? windCol : muted, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(rm.marginRight, tY, wFont, bftStr, Graphics.TEXT_JUSTIFY_RIGHT);
+    }
+
+    // W2 + U2 two-row breathable layout: top right-aligned "19°C/°F", bottom flush "[dart] 14km/h (or mph)"
+    function drawGradeWindSpeed(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        fg as Number,
+        muted as Number,
+        track as Number,
+        isNight as Boolean
+    ) as Void {
+        var wedgeBaseY = rm.spdSubY + rm.bSubVal;
+        var botY = wedgeBaseY - rm.bLbl;
+        var topBaseY = botY - rm.sx(4);
+        var topY = topBaseY - rm.bSubVal;
+        if (session.weatherTempC != null) {
+            var tc = session.weatherTempC as Float;
+            var tDisp = rm.isStatuteTemp ? ((tc * 1.8) + 32.0) : tc;
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight, topBaseY - rm.bLbl, rm.fLbl, rm.tempUnitStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight - rm.wTempUnit, topY, rm.fSubVal, Math.round(tDisp).toNumber().format("%d"), Graphics.TEXT_JUSTIFY_RIGHT);
+        } else {
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight, topY, rm.fSubVal, "--", Graphics.TEXT_JUSTIFY_RIGHT);
+        }
+
+        var spdDisp = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
+        var hasSpd = (spdDisp != null);
+        var spdStr = hasSpd ? (spdDisp as Number).format("%d") : "--";
+        var uW = hasSpd ? rm.wSpdCompactUnit : 0;
+        var dartR = rm.sx(5);
+        var dartGap = rm.sx(3);
+        var rowX = rm.marginRight - ((dartR * 2) + dartGap + dc.getTextWidthInPixels(spdStr, rm.fLbl) + uW);
+        var minRowX = rm.sx(166);
+        if (rowX < minRowX) {
+            rowX = rm.marginRight - ((dartR * 2) + rm.sx(2) + dc.getTextWidthInPixels(spdStr, rm.fLbl) + uW);
+            if (rowX < minRowX) { rowX = minRowX; }
+        }
+        var windCol = VectorIcons.resolveWindColor(session.windType, session.windIsRelative, session.windIsCalm, muted, isNight);
+        VectorIcons.drawWindArrowIcon(
+            dc, rowX + dartR, wedgeBaseY - (rm.bLbl / 2), dartR,
+            session.windArrowDeg, windCol, session.windIsCalm, track, muted
+        );
+        if (hasSpd) {
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight, botY, rm.fLbl, rm.spdCompactUnitStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            dc.setColor(session.windIsCalm ? muted : windCol, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight - uW, botY, rm.fLbl, spdStr, Graphics.TEXT_JUSTIFY_RIGHT);
+        } else {
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight, botY, rm.fLbl, "--", Graphics.TEXT_JUSTIFY_RIGHT);
+        }
+    }
+
+    // 4. Symmetrical Italic HR (ECG Heart / Z5 Pill) / Tall AA Slash / Cadence (Crank)
     function drawHrAndCadence(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -594,7 +598,6 @@ module TelemetryBands {
         divCol as Number,
         isNight as Boolean
     ) as Void {
-        drawHrSparkline(dc, session, rm, isNight);
 
         var hrStr = (session.hrVal != null) ? (session.hrVal as Number).format("%d") : "--";
         var cadStr = (session.cadenceVal != null) ? (session.cadenceVal as Number).format("%d") : "--";

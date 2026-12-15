@@ -42,6 +42,8 @@ class PowerEngine {
 
     // Cached outputs
     public var displayPower as Number? = null;
+    public var power3s as Number? = null;
+    public var power3sZone as Number = 0;
     public var power30s as Number? = null;
     public var normalizedPower as Number? = null;
     public var normalizedPowerExact as Double? = null;
@@ -156,7 +158,16 @@ class PowerEngine {
         if (newWin != _windowSec) {
             _windowSec = newWin;
             windowLabel = resolveWindowLabel(_windowSec);
-            if (_windowSec == 10 && _cnt30 > 0) {
+            if (_windowSec == 1 && _cnt30 > 0) {
+                displayPower = computeTailMean30(1);
+                refreshCurrentZone();
+            } else if (_windowSec == 3 && power3s != null) {
+                displayPower = power3s;
+                refreshCurrentZone();
+            } else if (_windowSec == 3 && _cnt30 > 0) {
+                displayPower = computeTailMean30(3);
+                refreshCurrentZone();
+            } else if (_windowSec == 10 && _cnt30 > 0) {
                 displayPower = computeTailMean30(10);
                 refreshCurrentZone();
             } else if (_windowSec == 30 && power30s != null) {
@@ -174,6 +185,8 @@ class PowerEngine {
         _idx3 = 0;
         _cnt3 = 0;
         displayPower = null;
+        power3s = null;
+        power3sZone = 0;
         currentZone = 0;
     }
 
@@ -376,6 +389,28 @@ class PowerEngine {
             power30s = Math.round(_sum30.toFloat() / _cnt30.toFloat()).toNumber();
         }
 
+        // Always maintain time-bounded 3s rolling mean so P2 Power micro-bars & hot 3s switches stay warm in every window mode
+        _buf3[_idx3] = p;
+        _ts3[_idx3] = timerMs;
+        _idx3 = (_idx3 + 1) % 3;
+        if (_cnt3 < 3) {
+            _cnt3 += 1;
+        }
+        var sum3 = 0;
+        var valid3 = 0;
+        for (var i = 0; i < _cnt3; i += 1) {
+            var ageMs = timerMs - _ts3[i];
+            if (ageMs >= 0 && ageMs <= 3500) {
+                sum3 += _buf3[i];
+                valid3 += 1;
+            }
+        }
+        power3s = (valid3 > 0) ? Math.round(sum3.toFloat() / valid3.toFloat()).toNumber() : p;
+        var hasZones = (_hasCustomZones || _ftp != null);
+        power3sZone = (power3s != null && (power3s as Number) > 0 && hasZones)
+            ? resolveZoneRaw((power3s as Number).toFloat())
+            : 0;
+
         // 1s / time-bounded 3s / 10s (tail of _buf30) / 30s (power30s) display power
         if (_windowSec == 1) {
             displayPower = p;
@@ -385,26 +420,11 @@ class PowerEngine {
         } else if (_windowSec == 30) {
             displayPower = (power30s != null) ? power30s : p;
         } else {
-            _buf3[_idx3] = p;
-            _ts3[_idx3] = timerMs;
-            _idx3 = (_idx3 + 1) % 3;
-            if (_cnt3 < 3) {
-                _cnt3 += 1;
-            }
-            var sum3 = 0;
-            var valid3 = 0;
-            for (var i = 0; i < _cnt3; i += 1) {
-                var ageMs = timerMs - _ts3[i];
-                if (ageMs >= 0 && ageMs <= 3500) {
-                    sum3 += _buf3[i];
-                    valid3 += 1;
-                }
-            }
-            displayPower = (valid3 > 0) ? Math.round(sum3.toFloat() / valid3.toFloat()).toNumber() : p;
+            displayPower = power3s;
         }
 
         // Resolve active power zone with ~2% FTP hysteresis & accumulate exact 1 Hz Zwift 6-zone bar seconds
-        if (displayPower != null && (displayPower as Number) > 0 && _ftp != null) {
+        if (displayPower != null && (displayPower as Number) > 0 && hasZones) {
             currentZone = resolveZoneWithHysteresis((displayPower as Number).toFloat(), currentZone);
             if (currentZone >= 1 && deltaSec > 0) {
                 var zSlot = (currentZone >= 6) ? 5 : (currentZone - 1);
@@ -448,10 +468,13 @@ class PowerEngine {
 
     private function updateLiveZoneDisplay(watts as Number) as Void {
         displayPower = watts;
-        if (watts > 0 && _ftp != null) {
+        power3s = watts;
+        if (watts > 0 && (_hasCustomZones || _ftp != null)) {
             currentZone = resolveZoneWithHysteresis(watts.toFloat(), currentZone);
+            power3sZone = resolveZoneRaw(watts.toFloat());
         } else {
             currentZone = 0;
+            power3sZone = 0;
         }
     }
 

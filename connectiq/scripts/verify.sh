@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-39}"
+MIN_TESTS="${MIN_TESTS:-42}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -222,12 +222,14 @@ if settings_xml in parsed_xml:
         cfg = s_el.find("settingConfig")
         if cfg is not None and cfg.attrib.get("type") == "list":
             list_entries[pkey] = [e.attrib.get("value", "") for e in cfg.findall("listEntry")]
-    if list_entries.get("powerWindow") != ["3", "1"]:
-        fail(f"settings.xml: powerWindow must expose only ['3', '1'], got {list_entries.get('powerWindow')}")
+    if list_entries.get("powerWindow") != ["3", "1", "10", "30"]:
+        fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
     if list_entries.get("speedSubLeft") != ["0", "1"]:
         fail(f"settings.xml: speedSubLeft must expose ['0', '1'], got {list_entries.get('speedSubLeft')}")
-    if list_entries.get("gradeSubSlot") != ["0", "1", "2"]:
-        fail(f"settings.xml: gradeSubSlot must expose ['0', '1', '2'], got {list_entries.get('gradeSubSlot')}")
+    if list_entries.get("gradeSubSlot") != ["0", "1", "2", "3"]:
+        fail(f"settings.xml: gradeSubSlot must expose ['0', '1', '2', '3'], got {list_entries.get('gradeSubSlot')}")
+    if list_entries.get("sparklineMode") != ["0", "1"]:
+        fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
     for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
         if list_entries.get(pk) != [str(i) for i in range(10)]:
             fail(f"settings.xml: {pk} must expose unified 10 entries 0..9, got {list_entries.get(pk)}")
@@ -490,9 +492,14 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if crank_left <= slash_right + 1:
             fail(f"[{tier_label}] Band 4 3-digit Cadence crank left ({crank_left}px) collides with '/' right ({slash_right}px)")
 
-    # (4) Power Hero 3-digit ("888" in barlow_68) & 4-digit sprint ("2488" in barlow_50) never fall back to fSpeed
+    # (4) Power Hero 3-digit ("888" in barlow_68) & 4-digit sprint ("2488" in barlow_50) never fall back to fSpeed;
+    # 1s/3s/10s/30s window unit labels all stay <= Z-badge width so rightColW never shifts across windows
     if {"barlow_68.fnt", "barlow_50.fnt", "barlow_zone.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
-        right_col = max(text_px("barlow_zone.fnt", "Z4") + sx_for(canvas_w, 15), sx_for(canvas_w, 46), text_px("barlow_lbl_13.fnt", "30s W"))
+        badge_w = max(text_px("barlow_zone.fnt", "Z4") + sx_for(canvas_w, 15), sx_for(canvas_w, 46))
+        for win_u in ("1s W", "3s W", "10s W", "30s W"):
+            if text_px("barlow_lbl_13.fnt", win_u) > badge_w:
+                fail(f"[{tier_label}] Power Hero window label '{win_u}' exceeds badgeW ({badge_w}px) -> anchor drift!")
+        right_col = max(badge_w, text_px("barlow_lbl_13.fnt", "30s W"))
         hero_limit = sx_for(canvas_w, 224)
         over3 = 4 if canvas_w >= 400 else 3 if canvas_w >= 280 else 2
         hero3_w = text_px("barlow_68.fnt", "444") + over3 + sx_for(canvas_w, 5) + right_col
@@ -549,9 +556,18 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         gear_num_w = text_px("barlow_lbl_13.fnt", "2-12")
         if gear_num_w > grade_sub_box:
             fail(f"[{tier_label}] Grade Sub-Slot gear label '2-12' ({gear_num_w}px) > box width ({grade_sub_box}px)")
-        weather_w = (sx_for(canvas_w, 9) * 2) + sx_for(canvas_w, 4) + text_px("barlow_lbl_13.fnt", "-10°C")
-        if weather_w > grade_sub_box:
-            fail(f"[{tier_label}] Grade Sub-Slot weather '-10°C' ({weather_w}px) > box width ({grade_sub_box}px)")
+        # W1+U1 single-row Temp+Wind Level: common "19° [dart] 2" fits fSubVal; extreme "-10° [dart] 12" fits Tier-2 fLbl
+        w1_common = text_px("barlow_sub_17.fnt", "19°") + sx_for(canvas_w, 4) + (sx_for(canvas_w, 6) * 2) + sx_for(canvas_w, 3) + text_px("barlow_sub_17.fnt", "2")
+        if w1_common > grade_sub_box:
+            fail(f"[{tier_label}] Grade Sub-Slot W1+U1 '19° ↗ 2' ({w1_common}px) > box width ({grade_sub_box}px)")
+        w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
+        if w1_ext > grade_sub_box:
+            fail(f"[{tier_label}] Grade Sub-Slot W1+U1 extreme '-10° ↗ 12' ({w1_ext}px) > box width ({grade_sub_box}px)")
+        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 100km/h" fits inside right wind speed box
+        w2_box = margin_r - sx_for(canvas_w, 166)
+        w2_ext = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "100") + text_px("barlow_lbl_13.fnt", "km/h")
+        if w2_ext > w2_box:
+            fail(f"[{tier_label}] Grade Sub-Slot W2+U2 '↗ 100km/h' ({w2_ext}px) > box width ({w2_box}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
         grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         grd_start = margin_r - sx_for(canvas_w, 2) - grd_w
@@ -631,6 +647,30 @@ for mc in mc_files:
     for tag in ("[INPUT]:", "[OUTPUT]:", "[POS]:"):
         if tag not in head:
             fail(f"{rel}: missing GEB L3 header tag '{tag}'")
+
+    if not is_test and mc.name in {"TelemetryBands.mc", "PowerDeckRenderer.mc", "SparklineRenderer.mc", "BottomBarRenderer.mc", "VectorIcons.mc", "VeloGlanceView.mc"}:
+        # Shackles hard gate: Monkey C accumulates every local var across all if/else branches in one VM stack frame
+        fn_re = re.compile(r"^\s*(?:private\s+|public\s+|static\s+)?function\s+([A-Za-z0-9_]+)\s*\(")
+        var_re = re.compile(r"\bvar\s+[A-Za-z0-9_]+")
+        cur_fn = None
+        cur_vars = 0
+        brace_depth = 0
+        fn_depth = 0
+        for raw_ln in lines:
+            code = raw_ln.split("//", 1)[0]
+            if cur_fn is None:
+                mfn = fn_re.match(code)
+                if mfn:
+                    cur_fn = mfn.group(1)
+                    cur_vars = 0
+                    fn_depth = brace_depth
+            else:
+                cur_vars += len(var_re.findall(code))
+            brace_depth += code.count("{") - code.count("}")
+            if cur_fn is not None and brace_depth <= fn_depth and "}" in code:
+                if cur_vars > 42:
+                    fail(f"{rel}: function {cur_fn}() declares {cur_vars} local vars (>42 DataField VM stack-frame ceiling)")
+                cur_fn = None
 
     for idx, ln in enumerate(lines, 1):
         stripped = ln.split("//", 1)[0]

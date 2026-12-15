@@ -150,8 +150,8 @@ module SpeedSanityTest {
             return false;
         }
         pe.setConfig(250, 1);
-        if (!pe.windowLabel.equals("1s") || pe.displayPower != null) {
-            logger.error("Expected window switch to clear short buffer and set '1s'");
+        if (!pe.windowLabel.equals("1s") || pe.displayPower != 260) {
+            logger.error("Expected hot window switch to '1s' to stay warm at 260W, got: " + pe.displayPower);
             return false;
         }
         logger.debug("Power time-bucket, snap-back live display, rollback & FTP refresh passed");
@@ -694,7 +694,9 @@ module SpeedSanityTest {
             return false;
         }
         if (VeloGlanceSettingsMenu.nextInCycle(3, VeloGlanceSettingsMenu.WIN_CHOICES) != 1 ||
-            VeloGlanceSettingsMenu.nextInCycle(1, VeloGlanceSettingsMenu.WIN_CHOICES) != 3 ||
+            VeloGlanceSettingsMenu.nextInCycle(1, VeloGlanceSettingsMenu.WIN_CHOICES) != 10 ||
+            VeloGlanceSettingsMenu.nextInCycle(10, VeloGlanceSettingsMenu.WIN_CHOICES) != 30 ||
+            VeloGlanceSettingsMenu.nextInCycle(30, VeloGlanceSettingsMenu.WIN_CHOICES) != 3 ||
             VeloGlanceSettingsMenu.nextInCycle(250, VeloGlanceSettingsMenu.CP_CHOICES) != 260) {
             logger.error("Unexpected VeloGlanceSettingsMenu.nextInCycle behavior");
             return false;

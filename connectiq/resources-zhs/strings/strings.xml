@@ -6,13 +6,16 @@
     <string id="PowerModeTitle">主功率平滑窗口</string>
     <string id="PowerMode3s">3 秒平均</string>
     <string id="PowerMode1s">即时（1 秒）</string>
+    <string id="PowerMode10s">10 秒平均</string>
+    <string id="PowerMode30s">30 秒平均</string>
     <string id="SpeedSubLeftTitle">速度副行·左</string>
     <string id="SpeedSubLp">圈均速（LP）</string>
     <string id="SpeedSubMax">极速（MAX）</string>
     <string id="GradeSubSlotTitle">坡度数字下方栏位</string>
     <string id="GradeSubSlotWedge">斜坡图形</string>
     <string id="GradeSubSlotGear">档位（图形+数字）</string>
-    <string id="GradeSubSlotWeather">温度 + 风向</string>
+    <string id="GradeSubSlotWindLevel">温度 + 风力等级</string>
+    <string id="GradeSubSlotWindSpeed">温度 + 风速</string>
     <string id="PowerSubLeftTitle">功率副行·左</string>
     <string id="PowerSubMidTitle">功率副行·中</string>
     <string id="PowerSubRightTitle">功率副行·右</string>
@@ -26,6 +29,9 @@
     <string id="PSubIf">强度系数（IF）</string>
     <string id="PSubTss">训练压力（TSS）</string>
     <string id="PSubCal">卡路里消耗（kcal）</string>
+    <string id="SparklineTitle">波形分割线</string>
+    <string id="SparkHr">心率波形</string>
+    <string id="SparkPower">功率波形</string>
     <string id="BottomMidTitle">底部·中</string>
     <string id="BottomRightTitle">底部·右</string>
     <string id="BotAscent">总爬升</string>

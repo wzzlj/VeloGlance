@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang、Toybox.Math 与 Toybox.Weather 提供气象缓存、三角角度转换与数值清洗
-// [OUTPUT]: 导出 EnvironmentEngine 类，提供 60s 节流天气/风向读取、相对风向角与风态解算，以及 IF/TSS/电变纯函数计算
+// [OUTPUT]: 导出 EnvironmentEngine 类，提供 60s 节流天气/风向/风速读取、蒲福风级与公英制风速换算、无风 0 级判定，以及 IF/TSS/电变纯函数计算
 // [POS]: connectiq/source 的环境气象与派生指标辅助引擎，由 TelemetrySession 持有，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -18,6 +18,9 @@ class EnvironmentEngine {
 
     public var tempC as Float? = null;
     public var windBearingDeg as Number? = null;
+    public var windSpeedMps as Float? = null;
+    public var windBeaufort as Number? = null;
+    public var windIsCalm as Boolean = false;
     public var relWindDeg as Number? = null;
     public var windArrowDeg as Number? = null;
     public var windType as Number = WIND_CROSS;
@@ -53,6 +56,9 @@ class EnvironmentEngine {
             if (cond == null) {
                 tempC = null;
                 windBearingDeg = null;
+                windSpeedMps = null;
+                windBeaufort = null;
+                windIsCalm = false;
                 return;
             }
             var rawT = cond.temperature;
@@ -70,6 +76,15 @@ class EnvironmentEngine {
             } else {
                 windBearingDeg = null;
             }
+            var rawS = (cond has :windSpeed) ? cond.windSpeed : null;
+            if (rawS != null) {
+                var sf = rawS.toFloat();
+                windSpeedMps = (sf == sf && sf >= 0.0 && sf <= 100.0) ? sf : null;
+            } else {
+                windSpeedMps = null;
+            }
+            windBeaufort = toBeaufortScale(windSpeedMps);
+            windIsCalm = (windSpeedMps != null && (windSpeedMps as Float) < 0.3);
         } catch (e) {
             // Never disrupt telemetry if Weather cache is unavailable
         }
@@ -115,6 +130,35 @@ class EnvironmentEngine {
         if (relDeg <= 45 || relDeg >= 315) { return WIND_HEAD; }
         if (relDeg >= 135 && relDeg <= 225) { return WIND_TAIL; }
         return WIND_CROSS;
+    }
+
+    // WMO Beaufort scale (0..12) from m/s windSpeed; <0.3 m/s = Calm (Level 0)
+    static function toBeaufortScale(mps as Float?) as Number? {
+        if (mps == null) { return null; }
+        var v = mps as Float;
+        if (v != v || v < 0.0) { return null; }
+        if (v < 0.3)  { return 0; }
+        if (v < 1.6)  { return 1; }
+        if (v < 3.4)  { return 2; }
+        if (v < 5.5)  { return 3; }
+        if (v < 8.0)  { return 4; }
+        if (v < 10.8) { return 5; }
+        if (v < 13.9) { return 6; }
+        if (v < 17.2) { return 7; }
+        if (v < 20.8) { return 8; }
+        if (v < 24.5) { return 9; }
+        if (v < 28.5) { return 10; }
+        if (v < 32.7) { return 11; }
+        return 12;
+    }
+
+    // Converts m/s windSpeed to rounded integer km/h (Metric) or mph (Statute)
+    static function toWindSpeedDisplay(mps as Float?, isStatute as Boolean) as Number? {
+        if (mps == null) { return null; }
+        var v = mps as Float;
+        if (v != v || v < 0.0) { return null; }
+        var mult = isStatute ? 2.236936 : 3.6;
+        return Math.round(v * mult).toNumber();
     }
 
     static function computeIntensityFactor(npExact as Double?, ftp as Number) as Float? {
