@@ -2,7 +2,7 @@
     <properties>
         <property id="detectedFtp" type="string">Auto (Garmin)</property>
         <property id="detectedPowerZones" type="string">Auto (Garmin)</property>
-        <property id="enableWPrime" type="boolean">true</property>
+        <property id="gradeSubSlot" type="number">0</property>
         <property id="powerThirdSlot" type="number">0</property>
         <property id="criticalPower" type="number">0</property>
         <property id="wPrimeJoules" type="number">20000</property>
@@ -16,6 +16,13 @@
         </setting>
         <setting propertyKey="@Properties.detectedPowerZones" title="@Strings.PowerZonesTitle">
             <settingConfig type="alphaNumeric" readonly="true"/>
+        </setting>
+        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.GradeSubSlotTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.GradeSubSlotWedge</listEntry>
+                <listEntry value="1">@Strings.GradeSubSlotGearGraphic</listEntry>
+                <listEntry value="2">@Strings.GradeSubSlotGearNumeric</listEntry>
+            </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerWindow" title="@Strings.PowerModeTitle">
             <settingConfig type="list">
@@ -34,8 +41,12 @@
         <setting propertyKey="@Properties.powerThirdSlot" title="@Strings.PowerThirdSlotTitle">
             <settingConfig type="list">
                 <listEntry value="0">@Strings.PowerThirdSlotWPrime</listEntry>
-                <listEntry value="1">@Strings.PowerThirdSlotOff</listEntry>
-                <listEntry value="2">@Strings.PowerThirdSlotLr</listEntry>
+                <listEntry value="1">@Strings.PowerThirdSlotLr</listEntry>
+                <listEntry value="2">@Strings.PowerThirdSlotGear</listEntry>
+                <listEntry value="3">@Strings.PowerThirdSlotIf</listEntry>
+                <listEntry value="4">@Strings.PowerThirdSlotTss</listEntry>
+                <listEntry value="5">@Strings.PowerThirdSlotMax</listEntry>
+                <listEntry value="6">@Strings.PowerThirdSlotCal</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.criticalPower" title="@Strings.CpTitle">

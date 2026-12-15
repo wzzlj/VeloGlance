@@ -13,10 +13,19 @@ import Toybox.WatchUi;
 // Works both from Connect IQ Store builds and sideloaded .prg builds, and works even when opened outside an active ride.
 class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     static const WIN_CHOICES = [1, 3, 10, 30];
+    static const GRADE_SUB_CHOICES = [
+        TelemetrySession.GRADE_SUB_WEDGE,
+        TelemetrySession.GRADE_SUB_GEAR_GRAPHIC,
+        TelemetrySession.GRADE_SUB_GEAR_NUMERIC
+    ];
     static const SLOT3_CHOICES = [
         TelemetrySession.SLOT3_WPRIME,
-        TelemetrySession.SLOT3_OFF,
-        TelemetrySession.SLOT3_LR_BALANCE
+        TelemetrySession.SLOT3_LR_BALANCE,
+        TelemetrySession.SLOT3_GEAR,
+        TelemetrySession.SLOT3_IF,
+        TelemetrySession.SLOT3_TSS,
+        TelemetrySession.SLOT3_MAX_POWER,
+        TelemetrySession.SLOT3_CALORIES
     ];
     static const CP_CHOICES = [0, 180, 200, 220, 240, 260, 280, 300, 320, 350];
     static const WP_CHOICES = [10000, 12000, 15000, 18000, 20000, 22000, 25000, 30000];
@@ -39,7 +48,16 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 3. Primary Power Window (1s / 3s / 10s / 30s)
+        // 3. Grade Sub-Slot (Slope Graphic / Gear Graphic / Gear Numbers)
+        var gradeSub = TelemetrySession.resolveGradeSubSlotProp();
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.GradeSubSlotTitle) as String,
+            formatGradeSubSlotLabel(gradeSub),
+            :gradeSubSlot,
+            null
+        ));
+
+        // 4. Primary Power Window (1s / 3s / 10s / 30s)
         var win = readNum("powerWindow", 3);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerModeTitle) as String,
@@ -146,12 +164,34 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         return WatchUi.loadResource((slot == 1) ? Rez.Strings.PowerSubSlot30s : Rez.Strings.PowerSubSlotLp) as String;
     }
 
-    static function formatThirdSlotLabel(slot as Number) as String {
-        if (slot == TelemetrySession.SLOT3_OFF) {
-            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotOff) as String;
+    static function formatGradeSubSlotLabel(slot as Number) as String {
+        if (slot == TelemetrySession.GRADE_SUB_GEAR_GRAPHIC) {
+            return WatchUi.loadResource(Rez.Strings.GradeSubSlotGearGraphic) as String;
         }
+        if (slot == TelemetrySession.GRADE_SUB_GEAR_NUMERIC) {
+            return WatchUi.loadResource(Rez.Strings.GradeSubSlotGearNumeric) as String;
+        }
+        return WatchUi.loadResource(Rez.Strings.GradeSubSlotWedge) as String;
+    }
+
+    static function formatThirdSlotLabel(slot as Number) as String {
         if (slot == TelemetrySession.SLOT3_LR_BALANCE) {
             return WatchUi.loadResource(Rez.Strings.PowerThirdSlotLr) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_GEAR) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotGear) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_IF) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotIf) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_TSS) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotTss) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_MAX_POWER) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotMax) as String;
+        }
+        if (slot == TelemetrySession.SLOT3_CALORIES) {
+            return WatchUi.loadResource(Rez.Strings.PowerThirdSlotCal) as String;
         }
         return WatchUi.loadResource(Rez.Strings.PowerThirdSlotWPrime) as String;
     }
@@ -178,7 +218,12 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             // Strictly read-only Garmin native profile display
             return;
         }
-        if (id == :powerWindow) {
+        if (id == :gradeSubSlot) {
+            var cur = TelemetrySession.resolveGradeSubSlotProp();
+            var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.GRADE_SUB_CHOICES);
+            writeProp("gradeSubSlot", nxt);
+            item.setSubLabel(VeloGlanceSettingsMenu.formatGradeSubSlotLabel(nxt));
+        } else if (id == :powerWindow) {
             var cur = VeloGlanceSettingsMenu.readNum("powerWindow", 3);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.WIN_CHOICES);
             writeProp("powerWindow", nxt);
@@ -192,7 +237,6 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             var cur = TelemetrySession.resolveThirdSlotProp();
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SLOT3_CHOICES);
             writeProp("powerThirdSlot", nxt);
-            writeProp("enableWPrime", true);
             item.setSubLabel(VeloGlanceSettingsMenu.formatThirdSlotLabel(nxt));
         } else if (id == :criticalPower) {
             var cur = VeloGlanceSettingsMenu.readNum("criticalPower", 0);

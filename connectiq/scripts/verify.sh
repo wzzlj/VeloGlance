@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-37}"
+MIN_TESTS="${MIN_TESTS:-38}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -211,20 +211,26 @@ if settings_xml in parsed_xml:
     for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
-    # Legacy Store upgrade safety: enableWPrime stays boolean in properties, while UI uses extensible list powerThirdSlot
+    # Extensible slot contracts in settings.xml: gradeSubSlot (0..2) & powerThirdSlot (0..6)
     prop_types = {el.attrib.get("id", ""): el.attrib.get("type", "") for el in sroot.iter("property")}
-    if prop_types.get("enableWPrime") != "boolean":
-        fail("settings.xml: legacy property enableWPrime must remain type=\"boolean\" for v2.5.0 Store upgrade migration")
+    if prop_types.get("gradeSubSlot") != "number":
+        fail("settings.xml: gradeSubSlot must be declared with type=\"number\"")
     if prop_types.get("powerThirdSlot") != "number":
         fail("settings.xml: extensible property powerThirdSlot must be declared with type=\"number\"")
+    grade_entries = set()
     slot3_entries = set()
     for s_el in sroot.iter("setting"):
-        if s_el.attrib.get("propertyKey") == "@Properties.powerThirdSlot":
-            cfg = s_el.find("settingConfig")
-            if cfg is not None and cfg.attrib.get("type") == "list":
-                slot3_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
-    if not {"0", "1", "2"}.issubset(slot3_entries):
-        fail(f"settings.xml: powerThirdSlot list setting must expose entries 0 (W'), 1 (Off), 2 (L/R), got {sorted(slot3_entries)}")
+        cfg = s_el.find("settingConfig")
+        if cfg is None or cfg.attrib.get("type") != "list":
+            continue
+        if s_el.attrib.get("propertyKey") == "@Properties.gradeSubSlot":
+            grade_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
+        elif s_el.attrib.get("propertyKey") == "@Properties.powerThirdSlot":
+            slot3_entries = {e.attrib.get("value", "") for e in cfg.findall("listEntry")}
+    if grade_entries != {"0", "1", "2"}:
+        fail(f"settings.xml: gradeSubSlot list setting must expose entries 0/1/2, got {sorted(grade_entries)}")
+    if slot3_entries != {"0", "1", "2", "3", "4", "5", "6"}:
+        fail(f"settings.xml: powerThirdSlot list setting must expose 7 entries 0..6, got {sorted(slot3_entries)}")
 
 prop_ids = set()
 drawable_ids = set()
@@ -270,8 +276,8 @@ REQUIRED_GLYPHS = {
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+-",
     "barlow_zone.fnt": "Z0123456789-:",
-    "barlow_sub_17.fnt": "0123456789.:/%+-kmhbpW' fit",
-    "barlow_lbl_13.fnt": "0123456789.:/%+-' AGLNPVWbhkmpsfit",
+    "barlow_sub_17.fnt": "0123456789.:/%+-abcfhiklmpstAFGIMSTWX' ",
+    "barlow_lbl_13.fnt": "0123456789.:/%+-' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
 
@@ -483,7 +489,7 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if hero4_w > hero_limit:
             fail(f"[{tier_label}] Power Hero 4-digit budget {hero4_w}px > {hero_limit}px")
 
-    # (5) Power Sub-Row ("NP 444 | 30s 444 | W' 20%" with W4 red pill & "NP 444 | 30s 444 | 50%-50%" L/R balance) stays in fSubVal
+    # (5) Power Sub-Row: ALL 7 right-slot worst cases stay in full-size fSubVal with zero shrink
     if {"barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         psub_prefix = (
             text_px("barlow_lbl_13.fnt", "NP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
@@ -491,15 +497,21 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
             + text_px("barlow_lbl_13.fnt", "30s") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")
             + (sx_for(canvas_w, 5) * 2) + pipe_w
         )
-        psub_w = psub_prefix + (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")
-        psub_lr = psub_prefix + text_px("barlow_sub_17.fnt", "50%-50%")
         psub_limit = sx_for(canvas_w, 222)
-        if psub_w > psub_limit:
-            fail(f"[{tier_label}] Power Sub-Row W4 budget {psub_w}px > {psub_limit}px")
-        if psub_lr > psub_limit:
-            fail(f"[{tier_label}] Power Sub-Row L/R '50%-50%' budget {psub_lr}px > {psub_limit}px")
+        slot3_cases = [
+            ("W' W4",     (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")),
+            ("L/R",       text_px("barlow_sub_17.fnt", "50%-50%")),
+            ("Gear",      text_px("barlow_lbl_13.fnt", "G") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "2-12")),
+            ("IF",        text_px("barlow_lbl_13.fnt", "IF") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "1.05")),
+            ("TSS",       text_px("barlow_lbl_13.fnt", "TSS") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "999")),
+            ("MAX 4d",    text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "1444")),
+            ("kcal 4d",   text_px("barlow_sub_17.fnt", "3500") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "kcal")),
+        ]
+        for s3_name, s3_w in slot3_cases:
+            if (psub_prefix + s3_w) > psub_limit:
+                fail(f"[{tier_label}] Power Sub-Row {s3_name} budget {psub_prefix + s3_w}px > {psub_limit}px")
 
-    # (6) Speed sub-row ("LP 44.4 / AVG 44.4" in sub_17, Tier-1 tighten) stays in fSubVal & Speed vs Grade never collide
+    # (6) Speed sub-row ("LP 44.4 / AVG 44.4"), Speed vs Grade, & Grade Sub-Slot numeric ("12/12") never collide
     if {"barlow_44.fnt", "barlow_24.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         spd_sub_w = (
             text_px("barlow_lbl_13.fnt", "LP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
@@ -509,6 +521,10 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         spd_limit = sx_for(canvas_w, 161)
         if spd_sub_w > spd_limit:
             fail(f"[{tier_label}] Speed LP/AVG sub-row {spd_sub_w}px > {spd_limit}px")
+        grade_sub_box = margin_r - sx_for(canvas_w, 177)
+        gear_num_w = text_px("barlow_sub_17.fnt", "12/12")
+        if gear_num_w > grade_sub_box:
+            fail(f"[{tier_label}] Grade Sub-Slot numeric '12/12' ({gear_num_w}px) > box width ({grade_sub_box}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
         grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         grd_start = margin_r - sx_for(canvas_w, 2) - grd_w

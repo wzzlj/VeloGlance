@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
-// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏斜切速度条、心电波形心形、曲柄、里程、爬升、海拔、ClimbPro 坡度楔）
+// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏斜切速度条、心电波形心形、曲柄、里程、爬升、海拔、ClimbPro 坡度楔与电子变速档位图）
 // [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView 与 TelemetryBands 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -258,6 +258,90 @@ module VectorIcons {
             var nullThick = (baseThick > 2) ? (baseThick - 1) : 2;
             dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(wedgeL, wedgeBaseY - nullThick, wedgeR - wedgeL, nullThick);
+        }
+    }
+
+    // Draws graphic electronic shifting silhouette: left 1..3 chainring bars + right 7..13 stepped cassette bars.
+    // Active chainring & cog pop taller (+sx(4)) in vivid MIP Blue/Sky Blue; disconnected renders muted silhouette.
+    function drawGearGraphic(
+        dc as Graphics.Dc,
+        frontIdx as Number?,
+        frontMax as Number?,
+        rearIdx as Number?,
+        rearMax as Number?,
+        boxL as Number,
+        boxR as Number,
+        baseY as Number,
+        maxH as Number,
+        trackCol as Number,
+        isNight as Boolean,
+        rm as RenderMetrics
+    ) as Void {
+        var availW = boxR - boxL;
+        if (availW < 20) { return; }
+
+        var fMax = (frontMax != null && (frontMax as Number) >= 1 && (frontMax as Number) <= 3)
+            ? (frontMax as Number)
+            : 2;
+        var rMax = (rearMax != null && (rearMax as Number) >= 7 && (rearMax as Number) <= 13)
+            ? (rearMax as Number)
+            : 12;
+
+        var hiPop = rm.sx(4);
+        var capH = rm.sx(18);
+        if (maxH < capH) { capH = maxH; }
+        var baseMaxH = capH - hiPop;
+        var baseMinH = rm.sx(6);
+        if (baseMaxH < baseMinH + 2) { baseMaxH = baseMinH + 2; }
+
+        var gapFR = rm.sx(4);
+        var fBarW = rm.sx(4);
+        var fGap = rm.sx(2);
+        var fTotalW = (fMax * fBarW) + ((fMax - 1) * fGap);
+        var rAvail = availW - fTotalW - gapFR;
+        if (rAvail < rMax) { return; }
+
+        var rGap = (rAvail >= 70) ? 2 : 1;
+        var rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
+        if (rBarW < 1) {
+            rGap = 1;
+            rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
+            if (rBarW < 1) { rBarW = 1; }
+        }
+        var maxRBarW = rm.sx(3);
+        if (rBarW > maxRBarW) { rBarW = maxRBarW; }
+        var rTotalW = (rMax * rBarW) + ((rMax - 1) * rGap);
+
+        var totalW = fTotalW + gapFR + rTotalW;
+        var startX = boxR - totalW;
+        if (startX < boxL) { startX = boxL; }
+
+        var activeCol = isNight ? LayoutMetrics.NIGHT_GEAR_ACTIVE : LayoutMetrics.DAY_GEAR_ACTIVE;
+        var cx = startX;
+
+        // Left: front chainrings (inner/small shorter -> outer/big taller)
+        for (var f = 1; f <= fMax; f += 1) {
+            var fh = (fMax == 1)
+                ? baseMaxH
+                : (baseMinH + (((baseMaxH - baseMinH) * (45 + ((f - 1) * 55) / (fMax - 1))) / 100));
+            var isActF = (frontIdx != null && (frontIdx as Number) == f);
+            if (isActF) { fh += hiPop; }
+            dc.setColor(isActF ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(cx, baseY - fh, fBarW, fh);
+            cx += fBarW + fGap;
+        }
+
+        cx = startX + fTotalW + gapFR;
+        var rSpan = (rMax > 1) ? (rMax - 1) : 1;
+
+        // Right: rear cassette stepped from largest cog (1, left) down to smallest cog (rMax, right)
+        for (var r = 1; r <= rMax; r += 1) {
+            var rh = baseMaxH - (((r - 1) * (baseMaxH - baseMinH)) / rSpan);
+            var isActR = (rearIdx != null && (rearIdx as Number) == r);
+            if (isActR) { rh += hiPop; }
+            dc.setColor(isActR ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(cx, baseY - rh, rBarW, rh);
+            cx += rBarW + rGap;
         }
     }
 }

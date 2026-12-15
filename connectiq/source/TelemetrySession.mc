@@ -17,13 +17,24 @@ import Toybox.UserProfile;
 // lazy ANT+ dual-sided L/R balance polling, spike-filtered ride average speed fallback, and Storage checkpointing.
 class TelemetrySession {
     public static const SLOT3_WPRIME = 0;
-    public static const SLOT3_OFF = 1;
-    public static const SLOT3_LR_BALANCE = 2;
+    public static const SLOT3_LR_BALANCE = 1;
+    public static const SLOT3_GEAR = 2;
+    public static const SLOT3_IF = 3;
+    public static const SLOT3_TSS = 4;
+    public static const SLOT3_MAX_POWER = 5;
+    public static const SLOT3_CALORIES = 6;
+
+    public static const GRADE_SUB_WEDGE = 0;
+    public static const GRADE_SUB_GEAR_GRAPHIC = 1;
+    public static const GRADE_SUB_GEAR_NUMERIC = 2;
+
     private const CHECKPOINT_KEY = "vg_ckpt_v1";
     private const CHECKPOINT_INTERVAL_MS = 30000;
     private const MAX_VALID_SPEED_MPS = 42.0;
     private const MAX_VALID_HR = 240;
     private const MAX_VALID_CADENCE = 240;
+    private const MAX_VALID_POWER = 3000;
+    private const MAX_VALID_CALORIES = 50000;
     private const MAX_VALID_DIST_M = 10000000.0;
 
     public var powerEngine as PowerEngine;
@@ -43,7 +54,8 @@ class TelemetrySession {
     public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
     public var powerSubSlot as Number = 0; // 0 = LP (Lap Power), 1 = 30s (30s Rolling Power)
-    public var powerThirdSlot as Number = 0; // 0 = W' Balance, 1 = Off, 2 = L/R Balance (extensible enum)
+    public var powerThirdSlot as Number = 0; // 0=W', 1=L/R, 2=Gear, 3=IF, 4=TSS, 5=MaxPwr, 6=Calories
+    public var gradeSubSlot as Number = 0;   // 0=Slope Wedge, 1=Gear Graphic, 2=Gear Numeric
     public var npVal as Number? = null;
     public var npStale as Boolean = false;
     public var lapAvgPower as Number? = null;
@@ -52,6 +64,15 @@ class TelemetrySession {
     public var wPrimeLowAlert as Boolean = false;
     public var lrLeftPct as Number? = null;
     public var lrRightPct as Number? = null;
+    public var frontGearIdx as Number? = null;
+    public var frontGearMax as Number? = null;
+    public var rearGearIdx as Number? = null;
+    public var rearGearMax as Number? = null;
+    public var intensityFactor as Float? = null;
+    public var tssVal as Number? = null;
+    public var maxPowerVal as Number? = null;
+    public var caloriesVal as Number? = null;
+    private var _maxPowerHighWater as Number = 0;
     public static const HR_HIST_SIZE = 36;
 
     public var hrVal as Number? = null;
@@ -218,7 +239,41 @@ class TelemetrySession {
         }
     }
 
-    // Resolves extensible Power Deck Slot 3 enum with one-way migration from legacy v2.5.0 boolean enableWPrime=false.
+    static function computeIntensityFactor(npExact as Double?, ftp as Number) as Float? {
+        if (npExact == null || ftp <= 0) { return null; }
+        var np = npExact as Double;
+        if (np != np || np <= 0.0d) { return null; }
+        var v = (np / ftp.toDouble()).toFloat();
+        return (v == v && v >= 0.0 && v <= 5.0) ? v : null;
+    }
+
+    static function computeTss(npExact as Double?, ftp as Number, timerSec as Number) as Number? {
+        if (npExact == null || ftp <= 0 || timerSec <= 0) { return null; }
+        var np = npExact as Double;
+        if (np != np || np <= 0.0d) { return null; }
+        var f = ftp.toDouble();
+        var tss = (timerSec.toDouble() * np * np) / (f * f * 36.0d);
+        if (tss != tss || tss < 0.0d || tss > 9999.0d) { return null; }
+        return Math.round(tss).toNumber();
+    }
+
+    static function sanitizeGear(idx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Array<Number?> {
+        var cMax = (maxVal != null && (maxVal as Number) >= minMax && (maxVal as Number) <= capMax)
+            ? (maxVal as Number)
+            : null;
+        if (idx == null || (idx as Number) < 1 || (idx as Number) > capMax) {
+            return [null, cMax] as Array<Number?>;
+        }
+        var cIdx = idx as Number;
+        if (cMax == null) {
+            cMax = (cIdx > fallbackMax) ? cIdx : fallbackMax;
+        } else if (cIdx > (cMax as Number)) {
+            cMax = cIdx;
+        }
+        return [cIdx, cMax] as Array<Number?>;
+    }
+
+    // Resolves extensible Power Deck 3rd Slot enum (0..6; defaults cleanly to SLOT3_WPRIME on unknown values).
     static function resolveThirdSlotProp() as Number {
         var slot = SLOT3_WPRIME;
         try {
@@ -226,26 +281,21 @@ class TelemetrySession {
         } catch (e) {
             slot = SLOT3_WPRIME;
         }
-        if (slot == SLOT3_WPRIME) {
-            var legacyWp = true;
-            try {
-                var raw = Properties.getValue("enableWPrime");
-                if (raw instanceof Boolean) { legacyWp = raw; }
-                else if (raw instanceof Number) { legacyWp = (raw != 0); }
-                else if (raw instanceof String) { legacyWp = raw.equals("true") || raw.equals("1"); }
-            } catch (e) {
-                legacyWp = true;
-            }
-            if (!legacyWp) {
-                slot = SLOT3_OFF;
-                try {
-                    Properties.setValue("powerThirdSlot", SLOT3_OFF);
-                    Properties.setValue("enableWPrime", true);
-                } catch (e) {}
-            }
-        }
-        if (slot != SLOT3_WPRIME && slot != SLOT3_OFF && slot != SLOT3_LR_BALANCE) {
+        if (slot < SLOT3_WPRIME || slot > SLOT3_CALORIES) {
             slot = SLOT3_WPRIME;
+        }
+        return slot;
+    }
+
+    static function resolveGradeSubSlotProp() as Number {
+        var slot = GRADE_SUB_WEDGE;
+        try {
+            slot = coerceNumberProp(Properties.getValue("gradeSubSlot"), GRADE_SUB_WEDGE);
+        } catch (e) {
+            slot = GRADE_SUB_WEDGE;
+        }
+        if (slot < GRADE_SUB_WEDGE || slot > GRADE_SUB_GEAR_NUMERIC) {
+            slot = GRADE_SUB_WEDGE;
         }
         return slot;
     }
@@ -262,6 +312,7 @@ class TelemetrySession {
 
         powerSubSlot = (subSlot == 1) ? 1 : 0;
         powerThirdSlot = resolveThirdSlotProp();
+        gradeSubSlot = resolveGradeSubSlotProp();
 
         if (powerThirdSlot != SLOT3_WPRIME) {
             wPrimeEngine.setConfig(null, null);
@@ -430,6 +481,9 @@ class TelemetrySession {
         hrHistIdx = 0; hrHistCnt = 0; _lastHrHistSec = -1;
         speedKmh = null; avgSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
         distanceKm = null; ascentM = null; altitudeM = null; timerSec = 0;
+        frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
+        intensityFactor = null; tssVal = null; maxPowerVal = null; caloriesVal = null;
+        _maxPowerHighWater = 0;
         syncEngineOutputs();
     }
 
@@ -531,6 +585,35 @@ class TelemetrySession {
         ascentM = ascNum;
         altitudeM = sanitizeAltitudeM(info.altitude);
 
+        // Electronic shifting (Di2 / AXS / EPS unified via native Activity.Info — 0 extra ANT+ radio overhead)
+        var rawFIdx = (info has :frontDerailleurIndex) ? info.frontDerailleurIndex : null;
+        var rawFMax = (info has :frontDerailleurMax) ? info.frontDerailleurMax : null;
+        var rawRIdx = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
+        var rawRMax = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
+        var fGear = sanitizeGear(rawFIdx, rawFMax, 1, 3, 2);
+        var rGear = sanitizeGear(rawRIdx, rawRMax, 7, 13, 12);
+        frontGearIdx = fGear[0];
+        frontGearMax = fGear[1];
+        rearGearIdx = rGear[0];
+        rearGearMax = rGear[1];
+
+        // Ride Max Power (native Activity.Info.maxPower + recording high-water guard) & Calories
+        var rawMaxP = (info has :maxPower) ? info.maxPower : null;
+        var bestMaxP = _maxPowerHighWater;
+        if (rawMaxP != null && (rawMaxP as Number) > 0 && (rawMaxP as Number) <= MAX_VALID_POWER) {
+            if ((rawMaxP as Number) > bestMaxP) { bestMaxP = rawMaxP as Number; }
+        }
+        if (isRecording && info.currentPower != null && (info.currentPower as Number) > 0 && (info.currentPower as Number) <= MAX_VALID_POWER) {
+            if ((info.currentPower as Number) > bestMaxP) { bestMaxP = info.currentPower as Number; }
+        }
+        _maxPowerHighWater = bestMaxP;
+        maxPowerVal = (bestMaxP > 0) ? bestMaxP : null;
+
+        var rawCal = (info has :calories) ? info.calories : null;
+        caloriesVal = (rawCal != null && (rawCal as Number) >= 0 && (rawCal as Number) <= MAX_VALID_CALORIES)
+            ? (rawCal as Number)
+            : null;
+
         syncEngineOutputs();
     }
 
@@ -612,6 +695,8 @@ class TelemetrySession {
         lapTimeSec = lapEngine.lapTimeSec; isLap1 = lapEngine.isLap1();
         wPrimeEnabled = wPrimeEngine.isEnabled; wPrimePct = wPrimeEngine.percent; wPrimeLowAlert = wPrimeEngine.isLowReserve;
         lrLeftPct = powerBalanceEngine.leftPct; lrRightPct = powerBalanceEngine.rightPct;
+        intensityFactor = computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
+        tssVal = computeTss(powerEngine.normalizedPowerExact, activeFtp, timerSec);
         gradeVal = gradeEngine.gradePercent;
     }
 

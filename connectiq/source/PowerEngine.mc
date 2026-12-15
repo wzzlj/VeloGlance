@@ -44,6 +44,7 @@ class PowerEngine {
     public var displayPower as Number? = null;
     public var power30s as Number? = null;
     public var normalizedPower as Number? = null;
+    public var normalizedPowerExact as Double? = null;
     public var npStale as Boolean = false;
     public var currentZone as Number = 0; // 0 = off/0W/unavailable, 1..7 = Z1..Z7
     public var windowLabel as String = "3s";
@@ -189,6 +190,7 @@ class PowerEngine {
         _npFourthSum = 0.0d;
         _npSampleCount = 0;
         normalizedPower = null;
+        normalizedPowerExact = null;
         npStale = false;
         _lastTimerSec = -1;
         _wasPaused = false;
@@ -239,7 +241,8 @@ class PowerEngine {
             fourthSum != fourthSum || fourthSum < 0.0d || fourthSum > 1.0e22d) {
             return false;
         }
-        var recomputed = Math.round(Math.pow(fourthSum / sampleCount.toDouble(), 0.25d)).toNumber();
+        var exactNp = Math.pow(fourthSum / sampleCount.toDouble(), 0.25d).toDouble();
+        var recomputed = Math.round(exactNp).toNumber();
         if (recomputed < 0 || recomputed > MAX_VALID_POWER) {
             return false;
         }
@@ -249,6 +252,7 @@ class PowerEngine {
         }
         _npFourthSum = fourthSum;
         _npSampleCount = sampleCount;
+        normalizedPowerExact = exactNp;
         normalizedPower = recomputed;
         npStale = true;
         power30s = null;
@@ -362,7 +366,9 @@ class PowerEngine {
                 _npFourthSum += p4;
                 _npSampleCount += 1;
                 var mean4 = _npFourthSum / _npSampleCount.toDouble();
-                normalizedPower = Math.round(Math.pow(mean4, 0.25d)).toNumber();
+                var exactNp = Math.pow(mean4, 0.25d).toDouble();
+                normalizedPowerExact = exactNp;
+                normalizedPower = Math.round(exactNp).toNumber();
                 npStale = false;
             }
         }

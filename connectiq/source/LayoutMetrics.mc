@@ -44,6 +44,10 @@ module LayoutMetrics {
     // Live Speed accent bar color (Day — exact native 64-color MIP bright green 0x00FF00)
     const DAY_SPD_BAR_BASE = 0x00FF00;
 
+    // Electronic shifting active gear bar accent (Day MIP Blue / Night MIP Sky Blue — pure 64-color channels)
+    const DAY_GEAR_ACTIVE = 0x0055AA;
+    const NIGHT_GEAR_ACTIVE = 0x55AAFF;
+
     // ClimbPro-inspired semantic grade wedge colors (Day — exact 64-color MIP channels)
     const DAY_GRADE_FLAT  = 0x555555; // |g| < 1%
     const DAY_GRADE_DOWN  = 0x0055AA; // Downhill <= -1%

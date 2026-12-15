@@ -74,12 +74,18 @@ class RenderMetrics {
     public var bMicro8 as Number = 9;     // barlow_micro_8.fnt: lineHeight=10, base=9
 
     // Cached static label & punctuation pixel widths (zero per-frame measurement churn)
+    public var wPower3Anchor as Number = 156;
     public var wZoneBadgeMax as Number = 30;
     public var wLpMicro as Number = 17;
     public var wAvgMicro as Number = 27;
     public var wNpMicro as Number = 19;
     public var w30sMicro as Number = 23;
     public var wWPrimeMicro as Number = 17;
+    public var wGearMicro as Number = 9;
+    public var wIfMicro as Number = 13;
+    public var wTssMicro as Number = 24;
+    public var wMaxMicro as Number = 29;
+    public var wKcalMicro as Number = 26;
     public var wSlashMicro as Number = 7;
     public var wSlashSub as Number = 8;
     public var wPctLbl as Number = 10;
@@ -187,12 +193,18 @@ class RenderMetrics {
         if (dMicro < 0) { dMicro = 0; }
         bMicro8 = hMicro8 - dMicro;
 
+        wPower3Anchor = dc.getTextWidthInPixels("888", fPower);
         wZoneBadgeMax = dc.getTextWidthInPixels("Z4", fZoneBadge);
         wLpMicro      = dc.getTextWidthInPixels("LP", fLbl);
         wAvgMicro     = dc.getTextWidthInPixels("AVG", fLbl);
         wNpMicro      = dc.getTextWidthInPixels("NP", fLbl);
         w30sMicro     = dc.getTextWidthInPixels("30s", fLbl);
         wWPrimeMicro  = dc.getTextWidthInPixels("W'", fLbl);
+        wGearMicro    = dc.getTextWidthInPixels("G", fLbl);
+        wIfMicro      = dc.getTextWidthInPixels("IF", fLbl);
+        wTssMicro     = dc.getTextWidthInPixels("TSS", fLbl);
+        wMaxMicro     = dc.getTextWidthInPixels("MAX", fLbl);
+        wKcalMicro    = dc.getTextWidthInPixels("kcal", fLbl);
         wSlashMicro   = dc.getTextWidthInPixels("/", fLbl);
         wSlashSub     = dc.getTextWidthInPixels("/", fSubVal);
         wPctLbl       = dc.getTextWidthInPixels("%", fLbl);

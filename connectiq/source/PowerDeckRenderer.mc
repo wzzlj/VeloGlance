@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang、TelemetrySession、RenderMetrics 响应式度量与 LayoutMetrics 调色板常量
-// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、drawHero 与 drawSubRow），严控 DataField VM 栈深度
+// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与 7 项可扩展右槽 drawSubRow），严控 DataField VM 栈深度
 // [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度，并向 TelemetryBands 提供堆叠条绘制
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -213,47 +213,46 @@ module PowerDeckRenderer {
         var pFont = (pStr.length() >= 4) ? rm.fPower4 : rm.fPower;
         var pFontH = (pStr.length() >= 4) ? rm.hPower4 : rm.hPower;
 
+        // Fixed right-aligned anchor locked to 3-digit tabular width: Z-pill & "<win> W" never shift across 1/2/3/4-digit power
         rm.syncWindowUnit(dc, session.powerWinLabel);
-        var pW = dc.getTextWidthInPixels(pStr, pFont);
-        var pOverhang = RenderMetrics.italicOverhang(pFontH);
-        var isCompactHero = (pFontH <= rm.hPower4);
-        var badgeH = rm.hZoneBadge + (isCompactHero ? rm.sx(6) : rm.sx(8));
+        var badgeH = rm.hZoneBadge + rm.sx(8);
         var badgeW = rm.wZoneBadgeMax + rm.sx(15);
         var minBadgeW = rm.sx(46);
         if (badgeW < minBadgeW) { badgeW = minBadgeW; }
         var rightColW = (badgeW > rm.wWinUnit) ? badgeW : rm.wWinUnit;
         var colGap = rm.sx(8);
         var maxGroupW = rm.sx(224);
-        var groupW = pW + pOverhang + colGap + rightColW;
-        if (groupW > maxGroupW) {
+        var anchorW = rm.wPower3Anchor;
+        var anchorOver = RenderMetrics.italicOverhang(rm.hPower);
+        var anchorGroupW = anchorW + anchorOver + colGap + rightColW;
+        if (anchorGroupW > maxGroupW) {
             colGap = rm.sx(5);
-            groupW = pW + pOverhang + colGap + rightColW;
-        }
-        if (groupW > maxGroupW) {
-            pFont = rm.fSpeed;
-            pFontH = rm.hSpeed;
-            pW = dc.getTextWidthInPixels(pStr, pFont);
-            pOverhang = RenderMetrics.italicOverhang(pFontH);
-            groupW = pW + pOverhang + colGap + rightColW;
+            anchorGroupW = anchorW + anchorOver + colGap + rightColW;
         }
 
         var edgePad = rm.sx(10);
-        var groupStartX = rm.centerX - (groupW / 2);
-        if (groupStartX < edgePad) { groupStartX = edgePad; }
-        if (groupStartX + groupW > rm.canvasW - edgePad) {
-            groupStartX = rm.canvasW - edgePad - groupW;
-            if (groupStartX < edgePad) { groupStartX = edgePad; }
+        var anchorStartX = rm.centerX - (anchorGroupW / 2);
+        if (anchorStartX < edgePad) { anchorStartX = edgePad; }
+        if (anchorStartX + anchorGroupW > rm.canvasW - edgePad) {
+            anchorStartX = rm.canvasW - edgePad - anchorGroupW;
+            if (anchorStartX < edgePad) { anchorStartX = edgePad; }
+        }
+        var pRightX = anchorStartX + anchorW;
+        var pW = dc.getTextWidthInPixels(pStr, pFont);
+        if (pW > (pRightX - edgePad)) {
+            pFont = rm.fSpeed;
+            pFontH = rm.hSpeed;
         }
         var pTopY = rm.powerY + ((rm.hPower - pFontH) / 2);
 
         dc.setColor(powerCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(groupStartX, pTopY, pFont, pStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(pRightX, pTopY, pFont, pStr, Graphics.TEXT_JUSTIFY_RIGHT);
 
-        // Baseline-grounded right stack: "<win> W" flush with hero numeral baseline, bold italic Z-pill closely above
-        var rightColCx = groupStartX + pW + pOverhang + colGap + (rightColW / 2);
-        var unitY = (pTopY + pFontH - rm.sx(2)) - rm.bLbl;
-        var badgeY = unitY - (isCompactHero ? rm.sx(4) : rm.sx(6)) - badgeH;
-        if (badgeY < pTopY) { badgeY = pTopY; }
+        // Fixed X & Y right stack: "<win> W" flush with 3-digit hero baseline, bold italic Z-pill locked above
+        var rightColCx = pRightX + anchorOver + colGap + (rightColW / 2);
+        var unitY = (rm.powerY + rm.hPower - rm.sx(2)) - rm.bLbl;
+        var badgeY = unitY - rm.sx(6) - badgeH;
+        if (badgeY < rm.powerY) { badgeY = rm.powerY; }
 
         dc.setColor(hasZone ? powerCol : track, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(rightColCx - (badgeW / 2), badgeY, badgeW, badgeH, rm.sx(6));
@@ -270,7 +269,7 @@ module PowerDeckRenderer {
         dc.drawText(rightColCx, unitY, rm.fLbl, rm.winUnitStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // 3b. Power Sub-Row: single-line vertical-pipe telemetry "NP 192 | LP 256 | <Slot 3>" (W' / Off / L/R 50%-50% / future metrics)
+    // 3b. Power Sub-Row: single-line vertical-pipe telemetry "NP 192 | LP 256 | <Slot 3>" (7 extensible right-slot modes)
     function drawSubRow(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -287,46 +286,74 @@ module PowerDeckRenderer {
         var npStr = (session.npVal != null) ? (session.npVal as Number).format("%d") : "--";
         var midStr = (midRaw != null) ? (midRaw as Number).format("%d") : "--";
 
-        // Extensible Slot 3 descriptor (labeled or label-less; alert pill optional)
-        var hasSlot3 = false;
+        // Extensible Slot 3 descriptor supporting prefix label, suffix unit, or alert pill
         var slot3Lbl = "";
         var slot3LblW = 0;
         var slot3Val = "--";
+        var slot3Suf = "";
+        var slot3SufW = 0;
         var slot3Alert = false;
         var thirdSlot = session.powerThirdSlot;
-        if (thirdSlot == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled) {
-            hasSlot3 = true;
+        if (thirdSlot == TelemetrySession.SLOT3_LR_BALANCE) {
+            slot3Val = (session.lrLeftPct != null && session.lrRightPct != null)
+                ? ((session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%")
+                : "--";
+        } else if (thirdSlot == TelemetrySession.SLOT3_GEAR) {
+            slot3Lbl = "G";
+            slot3LblW = rm.wGearMicro;
+            if (session.rearGearIdx != null) {
+                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                    slot3Val = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
+                } else {
+                    var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+                    slot3Val = (session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d");
+                }
+            }
+        } else if (thirdSlot == TelemetrySession.SLOT3_IF) {
+            slot3Lbl = "IF";
+            slot3LblW = rm.wIfMicro;
+            slot3Val = (session.intensityFactor != null) ? (session.intensityFactor as Float).format("%.2f") : "--";
+        } else if (thirdSlot == TelemetrySession.SLOT3_TSS) {
+            slot3Lbl = "TSS";
+            slot3LblW = rm.wTssMicro;
+            slot3Val = (session.tssVal != null) ? (session.tssVal as Number).format("%d") : "--";
+        } else if (thirdSlot == TelemetrySession.SLOT3_MAX_POWER) {
+            slot3Lbl = "MAX";
+            slot3LblW = rm.wMaxMicro;
+            slot3Val = (session.maxPowerVal != null) ? (session.maxPowerVal as Number).format("%d") : "--";
+        } else if (thirdSlot == TelemetrySession.SLOT3_CALORIES) {
+            if (session.caloriesVal != null) {
+                slot3Val = (session.caloriesVal as Number).format("%d");
+                slot3Suf = "kcal";
+                slot3SufW = rm.wKcalMicro;
+            }
+        } else {
             slot3Lbl = "W'";
             slot3LblW = rm.wWPrimeMicro;
             slot3Val = (session.wPrimePct != null) ? ((session.wPrimePct as Number).format("%d") + "%") : "--";
             slot3Alert = session.wPrimeLowAlert;
-        } else if (thirdSlot == TelemetrySession.SLOT3_LR_BALANCE) {
-            hasSlot3 = true;
-            slot3Val = (session.lrLeftPct != null && session.lrRightPct != null)
-                ? ((session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%")
-                : "--";
         }
 
         var vFont = rm.fSubVal;
         var vBase = rm.bSubVal;
         var npW = dc.getTextWidthInPixels(npStr, vFont);
         var midW = dc.getTextWidthInPixels(midStr, vFont);
-        var slot3W = hasSlot3 ? dc.getTextWidthInPixels(slot3Val, vFont) : 0;
-        var slot3Pad = (hasSlot3 && slot3Alert) ? rm.sx(4) : 0;
+        var slot3W = dc.getTextWidthInPixels(slot3Val, vFont);
+        var slot3Pad = slot3Alert ? rm.sx(4) : 0;
         var lblGap = rm.sx(3);
+        var sufGap = rm.sx(2);
         var sepGap = rm.sx(7);
         var pipeW = (rm.canvasW >= 380) ? 2 : 1;
         var maxRowW = rm.sx(222);
 
-        var slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
-        var totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-        if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
+        var slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
+        var totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
         if (totalW > maxRowW) {
             sepGap = rm.sx(5);
             lblGap = rm.sx(2);
-            slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
-            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-            if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
+            sufGap = rm.sx(1);
+            slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
+            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
         }
         if (totalW > maxRowW) {
             vFont = rm.fLbl;
@@ -334,10 +361,9 @@ module PowerDeckRenderer {
             sepGap = rm.sx(4);
             npW = dc.getTextWidthInPixels(npStr, vFont);
             midW = dc.getTextWidthInPixels(midStr, vFont);
-            slot3W = hasSlot3 ? dc.getTextWidthInPixels(slot3Val, vFont) : 0;
-            slot3ContentW = hasSlot3 ? (((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W) : 0;
-            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW;
-            if (hasSlot3) { totalW += (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW; }
+            slot3W = dc.getTextWidthInPixels(slot3Val, vFont);
+            slot3ContentW = ((slot3LblW > 0) ? (slot3LblW + lblGap) : 0) + slot3W + ((slot3SufW > 0) ? (sufGap + slot3SufW) : 0);
+            totalW = rm.wNpMicro + lblGap + npW + (sepGap * 2) + pipeW + wMidLbl + lblGap + midW + (sepGap * 2) + pipeW + (slot3Pad * 2) + slot3ContentW;
         }
 
         var lblY = subY + vBase - rm.bLbl;
@@ -367,30 +393,32 @@ module PowerDeckRenderer {
         dc.drawText(cx, subY, vFont, midStr, Graphics.TEXT_JUSTIFY_LEFT);
         cx += midW + sepGap;
 
-        if (hasSlot3) {
-            dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(pipeW);
-            dc.drawLine(cx, pipeTop, cx, pipeBot);
-            dc.setPenWidth(1);
-            cx += pipeW + sepGap;
+        dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pipeW);
+        dc.drawLine(cx, pipeTop, cx, pipeBot);
+        dc.setPenWidth(1);
+        cx += pipeW + sepGap;
 
-            var valOffX = (slot3LblW > 0) ? (slot3LblW + lblGap) : 0;
-            if (slot3Alert) {
-                var pillPadY = rm.sx(1);
-                dc.setColor(LayoutMetrics.W4_BG, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(cx, subY - pillPadY, slot3ContentW + (slot3Pad * 2), vBase + rm.sx(3), rm.sx(4));
-                dc.setColor(LayoutMetrics.W4_FG, Graphics.COLOR_TRANSPARENT);
-                if (slot3LblW > 0) {
-                    dc.drawText(cx + slot3Pad, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
-                }
-                dc.drawText(cx + slot3Pad + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
-            } else {
-                if (slot3LblW > 0) {
-                    dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(cx, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
-                }
-                dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(cx + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
+        var valOffX = (slot3LblW > 0) ? (slot3LblW + lblGap) : 0;
+        if (slot3Alert) {
+            var pillPadY = rm.sx(1);
+            dc.setColor(LayoutMetrics.W4_BG, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(cx, subY - pillPadY, slot3ContentW + (slot3Pad * 2), vBase + rm.sx(3), rm.sx(4));
+            dc.setColor(LayoutMetrics.W4_FG, Graphics.COLOR_TRANSPARENT);
+            if (slot3LblW > 0) {
+                dc.drawText(cx + slot3Pad, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
+            }
+            dc.drawText(cx + slot3Pad + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
+        } else {
+            if (slot3LblW > 0) {
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx, lblY, rm.fLbl, slot3Lbl, Graphics.TEXT_JUSTIFY_LEFT);
+            }
+            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx + valOffX, subY, vFont, slot3Val, Graphics.TEXT_JUSTIFY_LEFT);
+            if (slot3SufW > 0) {
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(cx + valOffX + slot3W + sufGap, lblY, rm.fLbl, slot3Suf, Graphics.TEXT_JUSTIFY_LEFT);
             }
         }
     }

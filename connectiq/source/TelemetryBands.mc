@@ -185,10 +185,26 @@ module TelemetryBands {
             var spdStr = (dispSpd != null) ? (spdNum + rm.spdCompactUnitStr) : "--";
             var hrStr = (session.hrVal != null) ? (hrNum + "bpm") : "--";
             var slot3Str = "";
-            if (session.powerThirdSlot == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
+            var s3 = session.powerThirdSlot;
+            if (s3 == TelemetrySession.SLOT3_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
                 slot3Str = "W'" + (session.wPrimePct as Number).format("%d") + "%";
-            } else if (session.powerThirdSlot == TelemetrySession.SLOT3_LR_BALANCE && session.lrLeftPct != null && session.lrRightPct != null) {
+            } else if (s3 == TelemetrySession.SLOT3_LR_BALANCE && session.lrLeftPct != null && session.lrRightPct != null) {
                 slot3Str = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
+            } else if (s3 == TelemetrySession.SLOT3_GEAR && session.rearGearIdx != null) {
+                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                    slot3Str = "G" + (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
+                } else {
+                    var rMaxC = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+                    slot3Str = "G" + (session.rearGearIdx as Number).format("%d") + "/" + rMaxC.format("%d");
+                }
+            } else if (s3 == TelemetrySession.SLOT3_IF && session.intensityFactor != null) {
+                slot3Str = "IF" + (session.intensityFactor as Float).format("%.2f");
+            } else if (s3 == TelemetrySession.SLOT3_TSS && session.tssVal != null) {
+                slot3Str = "TSS" + (session.tssVal as Number).format("%d");
+            } else if (s3 == TelemetrySession.SLOT3_MAX_POWER && session.maxPowerVal != null) {
+                slot3Str = "MAX" + (session.maxPowerVal as Number).format("%d");
+            } else if (s3 == TelemetrySession.SLOT3_CALORIES && session.caloriesVal != null) {
+                slot3Str = (session.caloriesVal as Number).format("%d") + "kcal";
             }
             var footer = spdStr + " / " + hrStr + ((slot3Str.length() > 0) ? (" / " + slot3Str) : "");
             var fFont = rm.fSubVal;
@@ -394,17 +410,49 @@ module TelemetryBands {
         dc.drawText(gStartX + numW + gOver + gPad, gNumY + (rm.hGrade - gPad) - rm.bLbl, rm.fLbl, "%", Graphics.TEXT_JUSTIFY_LEFT);
 
         var wedgeBaseY = rm.spdSubY + rm.bSubVal;
-        VectorIcons.drawGradeWedge(
-            dc,
-            session.gradeVal,
-            rm.sx(177),
-            rm.marginRight,
-            wedgeBaseY,
-            wedgeBaseY - (gNumY + rm.hGrade) - rm.sx(5),
-            rm.sx(3),
-            track,
-            isNight
-        );
+        var subBoxL = rm.sx(177);
+        var subMaxH = wedgeBaseY - (gNumY + rm.hGrade) - rm.sx(5);
+        var gSubMode = session.gradeSubSlot;
+        if (gSubMode == TelemetrySession.GRADE_SUB_GEAR_GRAPHIC) {
+            VectorIcons.drawGearGraphic(
+                dc,
+                session.frontGearIdx,
+                session.frontGearMax,
+                session.rearGearIdx,
+                session.rearGearMax,
+                subBoxL,
+                rm.marginRight,
+                wedgeBaseY,
+                subMaxH,
+                track,
+                isNight,
+                rm
+            );
+        } else if (gSubMode == TelemetrySession.GRADE_SUB_GEAR_NUMERIC) {
+            var hasRear = (session.rearGearIdx != null);
+            var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
+            var rearStr = hasRear ? ((session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d")) : "--";
+            if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
+                var fMax = (session.frontGearMax != null) ? (session.frontGearMax as Number) : 2;
+                var frontStr = (session.frontGearIdx as Number).format("%d") + "/" + fMax.format("%d");
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(rm.marginRight, rm.spdSubY - rm.bLbl - rm.sx(2), rm.fLbl, frontStr, Graphics.TEXT_JUSTIFY_RIGHT);
+            }
+            dc.setColor(hasRear ? fg : muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(rm.marginRight, rm.spdSubY, rm.fSubVal, rearStr, Graphics.TEXT_JUSTIFY_RIGHT);
+        } else {
+            VectorIcons.drawGradeWedge(
+                dc,
+                session.gradeVal,
+                subBoxL,
+                rm.marginRight,
+                wedgeBaseY,
+                subMaxH,
+                rm.sx(3),
+                track,
+                isNight
+            );
+        }
     }
 
     // 4a. Floating E3 36s HR Zone Sparkline (no gray horizontal baseline; dynamic >=20bpm span; 1 Hz endpoint pulse)
