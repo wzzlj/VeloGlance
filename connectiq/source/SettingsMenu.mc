@@ -47,8 +47,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         TelemetrySession.BOT_VAM,
         TelemetrySession.BOT_DEST
     ];
-    static const CP_CHOICES = [0, 180, 200, 220, 240, 260, 280, 300, 320, 350];
-    static const WP_CHOICES = [10000, 12000, 15000, 18000, 20000, 22000, 25000, 30000];
+    static const CP_CHOICES = [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 450, 500];
+    static const WP_CHOICES = [5000, 7500, 10000, 12500, 15000, 17500, 20000, 22500, 25000, 30000, 35000, 40000, 45000];
 
     function initialize() {
         Menu2.initialize({ :title => WatchUi.loadResource(Rez.Strings.SettingsTitle) as String });
@@ -143,8 +143,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 11. Critical Power CP (0 = follow Garmin native FTP)
-        var cp = readNum("criticalPower", 0);
+        // 12. Critical Power CP (0 = follow Garmin native FTP; normalized to match live session)
+        var cp = readCpNorm();
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.CpTitle) as String,
             formatCpLabel(cp),
@@ -152,8 +152,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 12. W' Capacity (Joules)
-        var wj = readNum("wPrimeJoules", 20000);
+        // 13. W' Capacity (Joules; normalized to match live session)
+        var wj = readWpNorm();
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.WPrimeTitle) as String,
             wj.format("%d") + " J",
@@ -174,9 +174,11 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
                 }
             } catch (e) {}
         }
-        var ftpStr = ftp.format("%d") + (isNativeFtp ? " W (Garmin)" : " W (Default)");
+        var garminTag = WatchUi.loadResource(Rez.Strings.SourceGarmin) as String;
+        var defTag = WatchUi.loadResource(Rez.Strings.SourceDefault) as String;
+        var autoTag = WatchUi.loadResource(Rez.Strings.SourceAuto) as String;
+        var ftpStr = ftp.format("%d") + " W (" + (isNativeFtp ? garminTag : defTag) + ")";
 
-        var pe = new PowerEngine(ftp, 3);
         var rawZones = null as Array<Number>?;
         if (UserProfile has :getPowerZones) {
             try {
@@ -185,16 +187,23 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
                 rawZones = null;
             }
         }
-        var isNativeZones = pe.setCustomPowerZones(rawZones);
-        var zoneStr = isNativeZones ? pe.zoneSummaryStr : ("Auto " + pe.zoneSummaryStr);
+        // Static zero-allocation summary synced back to Mobile Properties for 1:1 parity
+        var zRes = PowerEngine.summarizeZones(ftp, rawZones);
+        var isNativeZones = zRes[0] as Boolean;
+        var zoneStr = (isNativeZones ? garminTag : autoTag) + " " + (zRes[1] as String);
+        TelemetrySession.syncReadOnlyProp("detectedFtp", ftpStr);
+        TelemetrySession.syncReadOnlyProp("detectedPowerZones", zoneStr);
         return [ftpStr, zoneStr] as Array<String>;
     }
 
-    static function readNum(key as String, fallback as Number) as Number {
-        try {
-            return TelemetrySession.coerceNumberProp(Properties.getValue(key), fallback);
-        } catch (e) {}
-        return fallback;
+    static function readCpNorm() as Number {
+        try { return TelemetrySession.normalizeCpProp(Properties.getValue("criticalPower")); } catch (e) {}
+        return 0;
+    }
+
+    static function readWpNorm() as Number {
+        try { return TelemetrySession.normalizeWPrimeProp(Properties.getValue("wPrimeJoules")); } catch (e) {}
+        return 20000;
     }
 
     static function nextInCycle(cur as Number, choices as Array<Number>) as Number {
@@ -272,6 +281,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
 
 class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
     private var _view as VeloGlanceView?;
+    private var _dirty as Boolean = false;
 
     function initialize(view as VeloGlanceView?) {
         Menu2InputDelegate.initialize();
@@ -283,76 +293,91 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
         if (id == :detectedFtp || id == :detectedPowerZones) {
             return;
         }
+        var saved = false;
         if (id == :powerWindow) {
             var cur = TelemetrySession.resolvePowerWindowProp();
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.WIN_CHOICES);
-            writeProp("powerWindow", nxt);
-            item.setSubLabel(VeloGlanceSettingsMenu.formatWindowLabel(nxt));
+            saved = writeProp("powerWindow", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatWindowLabel(nxt)); }
         } else if (id == :speedSubLeft) {
             var cur = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 1);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES);
-            writeProp("speedSubLeft", nxt);
-            item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt));
+            saved = writeProp("speedSubLeft", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt)); }
         } else if (id == :gradeSubSlot) {
             var cur = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.GRADE_SUB_CHOICES);
-            writeProp("gradeSubSlot", nxt);
-            item.setSubLabel(VeloGlanceSettingsMenu.formatGradeSubSlotLabel(nxt));
+            saved = writeProp("gradeSubSlot", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatGradeSubSlotLabel(nxt)); }
         } else if (id == :powerSubLeft) {
-            cyclePowerSub(item, "powerSubLeft", TelemetrySession.PSUB_NP);
+            saved = cyclePowerSub(item, "powerSubLeft", TelemetrySession.PSUB_NP);
         } else if (id == :powerSubMid) {
-            cyclePowerSub(item, "powerSubMid", TelemetrySession.PSUB_LP);
+            saved = cyclePowerSub(item, "powerSubMid", TelemetrySession.PSUB_LP);
         } else if (id == :powerSubRight) {
-            cyclePowerSub(item, "powerSubRight", TelemetrySession.PSUB_WPRIME);
+            saved = cyclePowerSub(item, "powerSubRight", TelemetrySession.PSUB_WPRIME);
         } else if (id == :sparklineMode) {
             var cur = TelemetrySession.resolveBoundedProp("sparklineMode", 0, 0, 1);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SPARK_CHOICES);
-            writeProp("sparklineMode", nxt);
-            item.setSubLabel(VeloGlanceSettingsMenu.formatSparklineLabel(nxt));
+            saved = writeProp("sparklineMode", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatSparklineLabel(nxt)); }
         } else if (id == :bottomMid) {
-            cycleBottomSlot(item, "bottomMid", TelemetrySession.BOT_ASCENT);
+            saved = cycleBottomSlot(item, "bottomMid", TelemetrySession.BOT_ASCENT);
         } else if (id == :bottomRight) {
-            cycleBottomSlot(item, "bottomRight", TelemetrySession.BOT_ALTITUDE);
+            saved = cycleBottomSlot(item, "bottomRight", TelemetrySession.BOT_ALTITUDE);
         } else if (id == :criticalPower) {
-            var cur = VeloGlanceSettingsMenu.readNum("criticalPower", 0);
+            var cur = VeloGlanceSettingsMenu.readCpNorm();
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.CP_CHOICES);
-            writeProp("criticalPower", nxt);
-            item.setSubLabel(VeloGlanceSettingsMenu.formatCpLabel(nxt));
+            saved = writeProp("criticalPower", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatCpLabel(nxt)); }
         } else if (id == :wPrimeJoules) {
-            var cur = VeloGlanceSettingsMenu.readNum("wPrimeJoules", 20000);
+            var cur = VeloGlanceSettingsMenu.readWpNorm();
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.WP_CHOICES);
-            writeProp("wPrimeJoules", nxt);
-            item.setSubLabel(nxt.format("%d") + " J");
+            saved = writeProp("wPrimeJoules", nxt);
+            if (saved) { item.setSubLabel(nxt.format("%d") + " J"); }
         }
-        if (_view != null) {
-            (_view as VeloGlanceView).reloadSettings();
+        if (saved) {
+            _dirty = true;
+            if (_view != null) {
+                (_view as VeloGlanceView).reloadSettings();
+                _dirty = false;
+            }
         }
     }
 
-    private function cyclePowerSub(item as WatchUi.MenuItem, key as String, defVal as Number) as Void {
+    private function cyclePowerSub(item as WatchUi.MenuItem, key as String, defVal as Number) as Boolean {
         var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 10);
         var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.PSUB_CHOICES);
-        writeProp(key, nxt);
-        item.setSubLabel(VeloGlanceSettingsMenu.formatPowerSubLabel(nxt));
+        if (writeProp(key, nxt)) {
+            item.setSubLabel(VeloGlanceSettingsMenu.formatPowerSubLabel(nxt));
+            return true;
+        }
+        return false;
     }
 
-    private function cycleBottomSlot(item as WatchUi.MenuItem, key as String, defVal as Number) as Void {
+    private function cycleBottomSlot(item as WatchUi.MenuItem, key as String, defVal as Number) as Boolean {
         var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 5);
         var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.BOT_CHOICES);
-        writeProp(key, nxt);
-        item.setSubLabel(VeloGlanceSettingsMenu.formatBottomSlotLabel(nxt));
+        if (writeProp(key, nxt)) {
+            item.setSubLabel(VeloGlanceSettingsMenu.formatBottomSlotLabel(nxt));
+            return true;
+        }
+        return false;
     }
 
     function onBack() as Void {
-        if (_view != null) {
+        if (_dirty && _view != null) {
             (_view as VeloGlanceView).reloadSettings();
+            _dirty = false;
         }
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }
 
-    private function writeProp(key as String, val as Properties.ValueType) as Void {
+    private function writeProp(key as String, val as Properties.ValueType) as Boolean {
         try {
             Properties.setValue(key, val);
-        } catch (e) {}
+            return true;
+        } catch (e) {
+            return false;
+        }
     }
 }

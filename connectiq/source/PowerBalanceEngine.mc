@@ -19,7 +19,10 @@ class PowerBalanceEngine {
     private var _tsBuf as Array<Number> = [0, 0, 0];
     private var _idx as Number = 0;
     private var _cnt as Number = 0;
-    private var _lastSampleMs as Number = -1;
+    private var _hasSample as Boolean = false;
+    private var _lastSampleMs as Number = 0;
+    private var _lastRecomputeMs as Number = 0;
+    private var _hasRecompute as Boolean = false;
 
     function initialize() {
         reset();
@@ -32,7 +35,10 @@ class PowerBalanceEngine {
         }
         _idx = 0;
         _cnt = 0;
-        _lastSampleMs = -1;
+        _hasSample = false;
+        _lastSampleMs = 0;
+        _hasRecompute = false;
+        _lastRecomputeMs = 0;
         leftPct = null;
         rightPct = null;
     }
@@ -50,10 +56,10 @@ class PowerBalanceEngine {
             return;
         }
 
-        if (_cnt > 0 && _lastSampleMs >= 0 && nowMs < _lastSampleMs) {
+        if (_hasSample && (nowMs - _lastSampleMs) < 0) {
             reset();
         }
-        if (_cnt > 0 && nowMs == _lastSampleMs) {
+        if (_hasSample && nowMs == _lastSampleMs) {
             var prevSlot = (_idx + WINDOW_SIZE - 1) % WINDOW_SIZE;
             _rightBuf[prevSlot] = r;
             _tsBuf[prevSlot] = nowMs;
@@ -64,6 +70,7 @@ class PowerBalanceEngine {
             if (_cnt < WINDOW_SIZE) {
                 _cnt += 1;
             }
+            _hasSample = true;
             _lastSampleMs = nowMs;
         }
         recompute(nowMs);
@@ -76,14 +83,20 @@ class PowerBalanceEngine {
             rightPct = null;
             return;
         }
-        if (_lastSampleMs >= 0 && nowMs < _lastSampleMs) {
+        if (_hasSample && (nowMs - _lastSampleMs) < 0) {
             reset();
+            return;
+        }
+        // Skip duplicate recompute on the same tick right after recordSample()
+        if (_hasRecompute && nowMs == _lastRecomputeMs) {
             return;
         }
         recompute(nowMs);
     }
 
     private function recompute(nowMs as Number) as Void {
+        _hasRecompute = true;
+        _lastRecomputeMs = nowMs;
         var sumR = 0;
         var validCnt = 0;
         for (var i = 0; i < _cnt; i += 1) {

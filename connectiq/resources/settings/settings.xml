@@ -13,6 +13,7 @@
         <property id="bottomRight" type="number">1</property>
         <property id="criticalPower" type="number">0</property>
         <property id="wPrimeJoules" type="number">20000</property>
+        <property id="settingsVersion" type="number">0</property>
     </properties>
 
     <settings>

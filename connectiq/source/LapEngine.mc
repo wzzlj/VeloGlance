@@ -180,8 +180,16 @@ class LapEngine {
         _lapStartAscentM = startAscentM;
         _lapPowerWeightedSum = (pwrSum != null && pwrSum == pwrSum && pwrSum >= 0.0d && pwrSum <= 1.0e14d) ? pwrSum : 0.0d;
         _lapPowerTimeMs = (pwrTimeMs != null && pwrTimeMs == pwrTimeMs && pwrTimeMs >= 0.0d && pwrTimeMs <= 1.0e11d) ? pwrTimeMs : 0.0d;
+        if (_lapPowerTimeMs > 0.0d && (_lapPowerWeightedSum / _lapPowerTimeMs) > MAX_VALID_POWER.toDouble()) {
+            _lapPowerWeightedSum = 0.0d;
+            _lapPowerTimeMs = 0.0d;
+        }
         _lapValidDistM = (validDistM != null && validDistM == validDistM && validDistM >= 0.0d && validDistM <= 1.0e8d) ? validDistM : 0.0d;
         _lapValidTimeMs = (validTimeMs != null && validTimeMs == validTimeMs && validTimeMs >= 0.0d && validTimeMs <= 1.0e11d) ? validTimeMs : 0.0d;
+        if (_lapValidTimeMs > 0.0d && (_lapValidDistM / (_lapValidTimeMs / 1000.0d)) > MAX_VALID_SPEED_MPS.toDouble()) {
+            _lapValidDistM = 0.0d;
+            _lapValidTimeMs = 0.0d;
+        }
         _isLap1Unseeded = isLap1;
         _pendingLapAnchor = (pendingAnchor != null) ? pendingAnchor : false;
         _lastTimerMs = (lastTimerMs != null && lastTimerMs >= 0) ? lastTimerMs : _lapStartTimerMs;
@@ -218,19 +226,24 @@ class LapEngine {
         }
 
         // Atomic anchor lock on the first synchronized compute() frame after markLapPending()
+        // Preserves recorded LAP event timestamp if restored after >3s offline gap instead of losing offline lap time.
         if (_pendingLapAnchor) {
             if (timerMs != null) {
-                _lapStartTimerMs = (timerMs >= 0) ? timerMs : 0;
-                if (timerMs > _latestTimerMs) {
-                    _latestTimerMs = timerMs;
+                var tSafe = (timerMs >= 0) ? timerMs : 0;
+                if (_lapStartTimerMs <= 0 || tSafe <= (_lapStartTimerMs + 3000)) {
+                    _lapStartTimerMs = tSafe;
+                }
+                if (tSafe > _latestTimerMs) {
+                    _latestTimerMs = tSafe;
                 }
                 _lapStartDistM = cleanDistM;
                 _lapStartAscentM = totalAscentM;
-                _lastTimerMs = _lapStartTimerMs;
+                _lastTimerMs = tSafe;
                 _lastDistM = isRecording ? cleanDistM : null;
                 _wasPaused = !isRecording;
                 _pendingLapAnchor = false;
-                lapTimeSec = 0;
+                var initLapMs = tSafe - _lapStartTimerMs;
+                lapTimeSec = (initLapMs > 0) ? (initLapMs / 1000) : 0;
                 lapDistanceKm = (cleanDistM != null) ? 0.0 : null;
                 lapAscentM = (totalAscentM != null) ? 0 : null;
                 lapAvgSpeedKmh = null;
@@ -327,11 +340,11 @@ class LapEngine {
                         var stepMps = dDist / dtSec;
                         var stepAllowed = (dDist >= 0.0d) && (stepMps <= MAX_VALID_SPEED_MPS.toDouble());
                         if (stepAllowed && curSpdValid) {
-                            // Guard against sub-second 1 Hz GPS quantization, Simulator distance inflation & GPS jumps
+                            // Symmetric consistency gate: blocks both GPS catch-up spikes AND stalled 0m quantization ticks
                             var limitMps = (dtMs < 800)
                                 ? maxDouble(curSpdVal.toDouble() * 1.25d, curSpdVal.toDouble() + 2.0d)
                                 : maxDouble(curSpdVal.toDouble() * 1.4d, curSpdVal.toDouble() + 3.0d);
-                            if (stepMps > limitMps) {
+                            if (stepMps > limitMps || (curSpdVal > 2.0 && stepMps < (curSpdVal.toDouble() * 0.5d))) {
                                 stepAllowed = false;
                             }
                         }
@@ -350,9 +363,9 @@ class LapEngine {
             // Note: when timerMs <= _lastTimerMs (Auto Pause snap-back), skip accumulation cleanly!
         }
 
-        // Lap Avg Power: On Lap 1 (unseeded), align 100% with Edge 540 native info.averagePower;
+        // Lap Avg Power: On Lap 1 (unseeded & started >= 1s), align 100% with Edge 540 native info.averagePower;
         // on Lap 2+ (or when nativeAvgPower is null), use local snap-back-safe time-weighted average.
-        if (_isLap1Unseeded && nativeAvgPower != null && nativeAvgPower >= 0 && nativeAvgPower <= MAX_VALID_POWER) {
+        if (_isLap1Unseeded && timerMs != null && timerMs >= 1000 && nativeAvgPower != null && nativeAvgPower >= 0 && nativeAvgPower <= MAX_VALID_POWER) {
             lapAvgPower = nativeAvgPower;
         } else if (_lapPowerTimeMs > 0.0d) {
             lapAvgPower = Math.round(_lapPowerWeightedSum / _lapPowerTimeMs).toNumber();

@@ -169,16 +169,19 @@ module SessionSanityTest {
             return false;
         }
 
-        // 2. resolveHrZoneFrom exact Z1..Z5 boundaries & null/0 handling
+        // 2. resolveHrZoneFrom exact Garmin inclusive Z1..Z5 upper boundaries (<= maxZ_i) & null/0 handling
         if (TelemetrySession.resolveHrZoneFrom(null, validZ) != 0 ||
             TelemetrySession.resolveHrZoneFrom(0, validZ) != 0 ||
-            TelemetrySession.resolveHrZoneFrom(114, validZ) != 1 ||
-            TelemetrySession.resolveHrZoneFrom(115, validZ) != 2 ||
-            TelemetrySession.resolveHrZoneFrom(134, validZ) != 3 ||
-            TelemetrySession.resolveHrZoneFrom(152, validZ) != 4 ||
-            TelemetrySession.resolveHrZoneFrom(171, validZ) != 5 ||
+            TelemetrySession.resolveHrZoneFrom(115, validZ) != 1 ||
+            TelemetrySession.resolveHrZoneFrom(116, validZ) != 2 ||
+            TelemetrySession.resolveHrZoneFrom(134, validZ) != 2 ||
+            TelemetrySession.resolveHrZoneFrom(135, validZ) != 3 ||
+            TelemetrySession.resolveHrZoneFrom(152, validZ) != 3 ||
+            TelemetrySession.resolveHrZoneFrom(153, validZ) != 4 ||
+            TelemetrySession.resolveHrZoneFrom(171, validZ) != 4 ||
+            TelemetrySession.resolveHrZoneFrom(172, validZ) != 5 ||
             TelemetrySession.resolveHrZoneFrom(195, validZ) != 5) {
-            logger.error("Unexpected resolveHrZoneFrom boundary mapping");
+            logger.error("Unexpected resolveHrZoneFrom Garmin inclusive boundary mapping");
             return false;
         }
 
@@ -271,13 +274,19 @@ module SessionSanityTest {
         }
         s1.saveCheckpoint(123456, 51000, 51000);
 
-        // Fresh session receives onTimerLap() BEFORE first compute(): must NOT overwrite vg_ckpt_v1
+        // Fresh session receives pre-start onTimerLap() (ignored -> stays Lap 1) then mid-ride triggerLapAt() -> preserves checkpoint
         var s2 = new TelemetrySession();
         s2.wPrimeEngine.setConfig(200, 10000);
         s2.onTimerLap();
+        if (!s2.isLap1) {
+            s1.clearCheckpoint();
+            logger.error("Expected pre-start onTimerLap() to preserve Lap 1 alignment");
+            return false;
+        }
+        s2.triggerLapAt(51000, null, 51000);
         if (s2.isLap1) {
             s1.clearCheckpoint();
-            logger.error("Expected onTimerLap() to transition session out of Lap 1");
+            logger.error("Expected mid-ride triggerLapAt() to transition session out of Lap 1");
             return false;
         }
 
@@ -297,7 +306,7 @@ module SessionSanityTest {
     function testPowerRestoreNoBackfillAndSameSecondDropout(logger as Test.Logger) as Boolean {
         // 1. restoreNpState() sets _wasPaused=true & power30s=null so resuming 4s later advances 1s (not 4s backfill)
         var pe = new PowerEngine(250, 3);
-        pe.restoreNpState(100000000.0d, 1, 100, 100);
+        pe.restoreNpState(100000000.0d, 1, 100, 100, null);
         if (!pe.npStale || pe.power30s != null) {
             logger.error("Expected restoreNpState() to mark npStale=true & power30s=null");
             return false;
@@ -470,10 +479,10 @@ module SessionSanityTest {
     function testLapPendingOnTimerLapSessionIntegration(logger as Test.Logger) as Boolean {
         var s = new TelemetrySession();
         s.clearCheckpoint();
-        // Seed Lap 1 metrics directly on engine then trigger onTimerLap()
+        // Seed Lap 1 metrics directly on engine then trigger mid-ride lap at t=11000ms
         s.lapEngine.update(10000, 100.0, 10.0, 10.0, 250, 250, 5, true);
         s.lapEngine.update(11000, 110.0, 10.0, 10.0, 250, 250, 5, true);
-        s.onTimerLap();
+        s.triggerLapAt(11000, null, 11000);
         if (s.isLap1 || s.lapTimeSec != 0 || s.lapAvgSpeedKmh != null || s.lapAvgPower != null) {
             logger.error("Expected TelemetrySession.onTimerLap() to immediately reset UI lap readouts");
             return false;
@@ -563,11 +572,11 @@ module SessionSanityTest {
     function testPowerRestoreValidationAndInstantWindowSwitch(logger as Test.Logger) as Boolean {
         var pe = new PowerEngine(250, 3);
         // Tampered npVal > MAX_VALID_POWER rejected; valid fourthSum recomputes exact NP
-        if (pe.restoreNpState(3906250000.0d, 1, 9999, 50)) {
+        if (pe.restoreNpState(3906250000.0d, 1, 9999, 50, null)) {
             logger.error("Expected tampered npVal=9999 to be rejected");
             return false;
         }
-        if (!pe.restoreNpState(3906250000.0d, 1, 123, 50) || pe.normalizedPower != 250) {
+        if (!pe.restoreNpState(3906250000.0d, 1, 123, 50, null) || pe.normalizedPower != 250) {
             logger.error("Expected restoreNpState to recompute NP=250 from fourthSum, got: " + pe.normalizedPower);
             return false;
         }
@@ -687,72 +696,52 @@ module SessionSanityTest {
         var s = new TelemetrySession();
         s.clearCheckpoint();
         // Invalid HR samples (null, 0, 255 sentinel) must be ignored
-        s.trendEngine.recordHrSample(null, 1);
-        s.trendEngine.recordHrSample(0, 2);
-        s.trendEngine.recordHrSample(255, 3);
+        s.trendEngine.recordHrSample(null, 0, 1);
+        s.trendEngine.recordHrSample(0, 0, 2);
+        s.trendEngine.recordHrSample(255, 0, 3);
         if (s.trendEngine.hrHistCnt != 0) {
             logger.error("Expected invalid HR samples not to populate sparkline ring buffer");
             return false;
         }
-        // Same-second dedup: pushing twice at wallSec=10 records once
-        s.trendEngine.recordHrSample(140, 10);
-        s.trendEngine.recordHrSample(145, 10);
-        if (s.trendEngine.hrHistCnt != 1 || s.trendEngine.hrHist[0] != 140) {
-            logger.error("Expected 1 Hz wall-clock dedup in HR sparkline ring buffer");
+        // Same-second dedup: pushing twice at wallSec=10 records once (and caches zone)
+        s.trendEngine.recordHrSample(140, 3, 10);
+        s.trendEngine.recordHrSample(145, 3, 10);
+        if (s.trendEngine.hrHistCnt != 1 || s.trendEngine.hrHist[0] != 140 || s.trendEngine.hrZoneHist[0] != 3) {
+            logger.error("Expected 1 Hz wall-clock dedup & cached hrZoneHist in HR sparkline ring buffer");
             return false;
         }
         // 40 valid 1 Hz samples wrap cleanly around TrendEngine.HR_HIST_SIZE=36
         for (var t = 11; t <= 50; t += 1) {
-            s.trendEngine.recordHrSample(120 + (t % 50), t);
+            s.trendEngine.recordHrSample(120 + (t % 50), 2, t);
         }
         if (s.trendEngine.hrHistCnt != TrendEngine.HR_HIST_SIZE) {
             logger.error("Expected HR ring buffer count capped at 36, got: " + s.trendEngine.hrHistCnt);
             return false;
         }
+        // >10s HR strap dropout MUST expire stale curve instead of stitching multi-minute gaps
+        s.trendEngine.recordHrSample(null, 0, 65);
+        if (s.trendEngine.hrHistCnt != 0) {
+            logger.error("Expected >10s HR dropout to clear expired sparkline, got cnt=" + s.trendEngine.hrHistCnt);
+            return false;
+        }
         // resetActivityState() clears ring buffer cleanly
+        s.trendEngine.recordHrSample(135, 3, 66);
         s.resetActivityState();
         if (s.trendEngine.hrHistCnt != 0 || s.trendEngine.hrHistIdx != 0) {
             logger.error("Expected resetActivityState() to clear HR sparkline history");
             return false;
         }
-        logger.debug("E3 HR sparkline ring buffer dedup, wrap & reset passed");
-        return true;
-    }
-
-    (:test)
-    function testEdge540ExactPixelIdentitySnapshot(logger as Test.Logger) as Boolean {
-        var rm = new RenderMetrics();
-        rm.hPower = 70; rm.hPower4 = 52; rm.hSpeed = 46; rm.hBio = 38; rm.hGrade = 27;
-        rm.hZoneBadge = 20; rm.bZoneBadge = 19; rm.hSubVal = 20; rm.bSubVal = 15;
-        rm.hLbl = 16; rm.bLbl = 12; rm.hMicro8 = 10; rm.bMicro8 = 9;
-        rm.applyCanvasLayout(246, 322);
-
-        if (rm.isCompact || rm.centerX != 123 || rm.marginX != 12 || rm.marginRight != 234 ||
-            rm.barMarginX != 9 || rm.marginY != 10 || rm.speedBarH != 2 ||
-            rm.p2BarX != 13 || rm.p2BarW != 220 || rm.p2BarH != 6 || rm.p2BarActiveH != 10 || rm.p2BarR != 3 ||
-            rm.topBarH != 23 || rm.speedBarY != 23 || rm.speedY != 33 || rm.spdSubY != 85 ||
-            rm.p2Y != 113 || rm.powerY != 127 || rm.powerSubY != 203 || rm.dividerY != 230 ||
-            rm.hrY != 245 || rm.bottomY != 297) {
-            logger.error("Edge 540 246x322 anchor drift detected: top=" + rm.topBarH + " spd=" + rm.speedY +
-                " p2=" + rm.p2Y + " pwr=" + rm.powerY + " div=" + rm.dividerY + " hr=" + rm.hrY + " bot=" + rm.bottomY);
-            return false;
-        }
-        rm.applyCanvasLayout(246, 160);
-        if (!rm.isCompact) {
-            logger.error("Expected Edge 540 2-field split (246x160) to enter compact mode");
-            return false;
-        }
-        logger.debug("Edge 540 246x322 exact pixel identity snapshot passed");
+        logger.debug("E3 HR sparkline ring buffer dedup, >10s expiry, wrap & reset passed");
         return true;
     }
 
     (:test)
     function testMultiEdgeResponsiveLayoutsAndCompactDetection(logger as Test.Logger) as Boolean {
-        // Verify Tier M (1040 282x470), Tier L (550/850 420x600), Tier XL (1050/1060 480x800)
+        // Actual baked BMFont heights for Tier M (1040 282x470), Tier L (550/850 420x600), Tier XL (1050/1060 480x800)
         var tiers = [
-            [282, 470, 80, 59, 52, 43, 23, 17, 234],
-            [420, 600, 117, 87, 76, 64, 32, 24, 299],
-            [480, 800, 133, 99, 88, 72, 37, 28, 399]
+            [282, 470, 80, 59, 52, 39, 23, 17, 17, 310],
+            [420, 600, 117, 87, 76, 57, 32, 24, 25, 452],
+            [480, 800, 133, 99, 88, 65, 37, 28, 29, 521]
         ];
         var rm = new RenderMetrics();
         for (var i = 0; i < tiers.size(); i += 1) {
@@ -760,7 +749,7 @@ module SessionSanityTest {
             var cw = cfg[0];
             var ch = cfg[1];
             rm.hPower = cfg[2]; rm.hPower4 = cfg[3]; rm.hSpeed = cfg[4]; rm.hBio = cfg[5];
-            rm.hZoneBadge = cfg[6]; rm.bSubVal = cfg[7];
+            rm.hZoneBadge = cfg[6]; rm.bSubVal = cfg[7]; rm.hLbl = cfg[8];
             rm.applyCanvasLayout(cw, ch);
 
             if (rm.isCompact || rm.marginX + rm.marginRight != cw || (rm.p2BarX * 2) + rm.p2BarW != cw ||
@@ -773,14 +762,22 @@ module SessionSanityTest {
                 logger.error("Responsive layout invariant failed for " + cw + "x" + ch);
                 return false;
             }
-            // 2-field split height must switch cleanly to compact layout
-            rm.applyCanvasLayout(cw, cfg[8]);
+            // Reduced ClimbPro / banner height must switch cleanly to compact layout (zero overlap)
+            rm.applyCanvasLayout(cw, cfg[9]);
             if (!rm.isCompact) {
-                logger.error("Expected 2-field split " + cw + "x" + cfg[8] + " to enter compact mode");
+                logger.error("Expected reduced banner height " + cw + "x" + cfg[9] + " to enter compact mode");
                 return false;
             }
         }
-        logger.debug("Multi-Edge 4-tier responsive layout & split-screen detection passed");
+        // Real Edge 550/850 5/6-field banner (420x60) must disable top compact bar so power never clips
+        rm.hPower = 117; rm.hPower4 = 87; rm.hSpeed = 76; rm.hBio = 57; rm.hGrade = 42;
+        rm.hZoneBadge = 32; rm.bSubVal = 24; rm.hLbl = 25;
+        rm.applyCanvasLayout(420, 60);
+        if (!rm.isCompact || rm.compactHasBar) {
+            logger.error("Expected Edge 550/850 420x60 banner to enter compact mode with compactHasBar=false");
+            return false;
+        }
+        logger.debug("Multi-Edge 4-tier real-font responsive layout, ClimbPro & 420x60 banner checks passed");
         return true;
     }
 }

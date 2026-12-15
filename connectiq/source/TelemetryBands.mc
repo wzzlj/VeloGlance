@@ -12,13 +12,16 @@ module TelemetryBands {
     const KMH_TO_MPH = 0.621371;
     const M_TO_FT = 3.28084;
 
-    // Module-level formatted string caches (rebuild only when minute/second changes)
+    // Module-level formatted string & static width caches (rebuild only when minute/second changes)
     var _lastClockKey as Number = -1;
     var _cachedClockStr as String = "00:00";
     var _cachedAmPmStr as String = "";
+    var _cachedClockW as Number = -1;
+    var _cachedAmPmW as Number = 0;
     var _lastLapSec as Number = -1;
     var _cachedLapHrStr as String = "";
     var _cachedLapMsStr as String = "0:00";
+    var _cachedLapHrW as Number = -1;
     var _lastRideSec as Number = -1;
     var _cachedRideStr as String = "0:00:00";
 
@@ -69,6 +72,7 @@ module TelemetryBands {
             _lastClockKey = key;
             _cachedClockStr = formatClockStr(clock.hour, clock.min, is24Hour);
             _cachedAmPmStr = formatAmPmStr(clock.hour, is24Hour);
+            _cachedClockW = -1;
         }
     }
 
@@ -90,7 +94,11 @@ module TelemetryBands {
     function syncLapCache(sec as Number) as Void {
         if (sec != _lastLapSec) {
             _lastLapSec = sec;
-            _cachedLapHrStr = formatLapHourStr(sec);
+            var newHr = formatLapHourStr(sec);
+            if (!newHr.equals(_cachedLapHrStr)) {
+                _cachedLapHrStr = newHr;
+                _cachedLapHrW = -1;
+            }
             _cachedLapMsStr = formatLapMinSecStr(sec);
         }
     }
@@ -111,16 +119,15 @@ module TelemetryBands {
         return (sv >= 99.95) ? Math.round(sv).toNumber().format("%d") : sv.format("%.1f");
     }
 
-    // Compact layout for split-screen / narrow data fields across all Edge resolutions
+    // Compact layout for split-screen / short Edge 550/850 420x60 & ClimbPro-reduced data fields
+    // Zone time bar is dispatched flatly prior in VeloGlanceView.onUpdate() when rm.compactHasBar is true.
     function drawCompactLayout(
         dc as Graphics.Dc,
         session as TelemetrySession,
         rm as RenderMetrics,
         fg as Number,
         muted as Number,
-        track as Number,
-        zoneColors as Array<Number>,
-        isNight as Boolean
+        zoneColors as Array<Number>
     ) as Void {
         var cx = rm.canvasW / 2;
         var wideEnough = (rm.canvasW >= (rm.hPower * 2));
@@ -128,43 +135,45 @@ module TelemetryBands {
         var usableW = rm.canvasW - (margin * 2);
 
         var curZ = session.powerZone;
-        var barY = rm.sx(9);
-        PowerDeckRenderer.drawZoneTimeBar(
-            dc,
-            session.zoneSec,
-            curZ,
-            margin,
-            barY,
-            usableW,
-            rm.p2BarH,
-            rm.p2BarActiveH,
-            rm.p2BarR,
-            track,
-            zoneColors,
-            isNight
-        );
+        var minPy = rm.compactHasBar ? (rm.sx(9) + rm.p2BarActiveH + rm.sx(2)) : rm.sx(2);
+        var availH = rm.canvasH - minPy - rm.sx(2);
 
         var pRaw = (session.powerVal != null) ? (session.powerVal as Number).format("%d") : "--";
         var powerCol = (curZ >= 1 && curZ <= LayoutMetrics.POWER_ZONE_COUNT) ? zoneColors[curZ - 1] : fg;
+
+        // Height- & width-aware font cascade guarantees pY + pH <= canvasH even on 420x60 5/6-field banners
         var pFont = rm.fBio;
         var pH = rm.hBio;
         if (rm.canvasH >= (rm.hPower4 * 2 + rm.hSubVal) && wideEnough) {
             pFont = rm.fPower4;
             pH = rm.hPower4;
-        } else if (rm.canvasH < (rm.hBio * 2)) {
+        }
+        if (pH > availH) {
             pFont = rm.fGrade;
             pH = rm.hGrade;
         }
+        if (pH > availH) {
+            pFont = rm.fSubVal;
+            pH = rm.hSubVal;
+        }
+        if (pH > availH) {
+            pFont = rm.fLbl;
+            pH = rm.hLbl;
+        }
         var pW = dc.getTextWidthInPixels(pRaw, pFont);
-        if (pW > usableW) {
-            pFont = rm.fGrade;
-            pH = rm.hGrade;
+        if (pW > usableW && pFont != rm.fLbl) {
+            pFont = (pH > rm.hGrade) ? rm.fGrade : rm.fLbl;
+            pH = (pFont == rm.fGrade) ? rm.hGrade : rm.hLbl;
             pW = dc.getTextWidthInPixels(pRaw, pFont);
         }
 
-        var minPy = barY + rm.p2BarActiveH + rm.sx(2);
-        var pY = ((rm.canvasH - pH) / 2) - rm.sx(4);
+        var showFooter = (rm.canvasH >= (minPy + pH + rm.bSubVal + rm.sx(8)) && wideEnough);
+        var bodyH = showFooter ? (rm.canvasH - rm.bSubVal - rm.sx(5) - minPy) : (rm.canvasH - minPy);
+        var pY = minPy + ((bodyH - pH) / 2);
         if (pY < minPy) { pY = minPy; }
+        if (pY + pH > rm.canvasH) { pY = rm.canvasH - pH; }
+        if (pY < 0) { pY = 0; }
+
         var over = RenderMetrics.italicOverhang(pH);
         var wGap = rm.sx(4);
         if (pW + over + wGap + rm.wWattLbl <= usableW) {
@@ -172,13 +181,15 @@ module TelemetryBands {
             dc.setColor(powerCol, Graphics.COLOR_TRANSPARENT);
             dc.drawText(startX, pY, pFont, pRaw, Graphics.TEXT_JUSTIFY_LEFT);
             dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(startX + pW + over + wGap, pY + pH - rm.sx(2) - rm.bLbl, rm.fLbl, "W", Graphics.TEXT_JUSTIFY_LEFT);
+            var uY = pY + pH - rm.sx(2) - rm.bLbl;
+            if (uY < pY) { uY = pY; }
+            dc.drawText(startX + pW + over + wGap, uY, rm.fLbl, "W", Graphics.TEXT_JUSTIFY_LEFT);
         } else {
             dc.setColor(powerCol, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, pY, pFont, pRaw, Graphics.TEXT_JUSTIFY_CENTER);
         }
 
-        if (rm.canvasH >= (minPy + pH + rm.bSubVal + rm.sx(8)) && wideEnough) {
+        if (showFooter) {
             var dispSpd = toDisplaySpeed(session.speedKmh, rm.isStatuteDist);
             var spdNum = formatSpeed(dispSpd);
             var hrNum = (session.hrVal != null) ? (session.hrVal as Number).format("%d") : "--";
@@ -256,19 +267,25 @@ module TelemetryBands {
             dc.drawLine(0, barH - 1, rm.canvasW, barH - 1);
         }
 
-        // Clock ALWAYS retains full-size fZoneBadge (never shrinks in 12h or 10h+ mode)
+        // Clock ALWAYS retains full-size fZoneBadge (widths cached per minute/hour to avoid 1 Hz measurement churn)
         var clkFont = rm.fZoneBadge;
-        var clockW = dc.getTextWidthInPixels(clockStr, clkFont);
         var amPmGap = rm.sx(2);
-        var amPmW = (amPmStr.length() > 0) ? (amPmGap + dc.getTextWidthInPixels(amPmStr, rm.fMicro8)) : 0;
-        var leftTotalW = clockW + amPmW;
+        if (_cachedClockW < 0) {
+            _cachedClockW = dc.getTextWidthInPixels(clockStr, clkFont);
+            _cachedAmPmW = (amPmStr.length() > 0) ? (amPmGap + dc.getTextWidthInPixels(amPmStr, rm.fMicro8)) : 0;
+        }
+        var clockW = _cachedClockW;
+        var leftTotalW = clockW + _cachedAmPmW;
 
         var tFont = rm.fSubVal;
         var tBase = rm.bSubVal;
         var slashPad = rm.sx(3);
         var slashW = rm.wSlashSub;
         var lapHrGap = rm.sx(1);
-        var lapHrW = (lapHrStr.length() > 0) ? (dc.getTextWidthInPixels(lapHrStr, rm.fMicro8) + lapHrGap) : 0;
+        if (_cachedLapHrW < 0) {
+            _cachedLapHrW = (lapHrStr.length() > 0) ? (dc.getTextWidthInPixels(lapHrStr, rm.fMicro8) + lapHrGap) : 0;
+        }
+        var lapHrW = _cachedLapHrW;
         var lapMsW = dc.getTextWidthInPixels(lapMsStr, tFont);
         var rideW = dc.getTextWidthInPixels(rideStr, tFont);
         var rightW = lapHrW + lapMsW + (slashPad * 2) + slashW + rideW;
@@ -565,20 +582,26 @@ module TelemetryBands {
         var spdDisp = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
         var hasSpd = (spdDisp != null);
         var spdStr = hasSpd ? (spdDisp as Number).format("%d") : "--";
+        var spdW = dc.getTextWidthInPixels(spdStr, rm.fLbl);
         var uW = hasSpd ? rm.wSpdCompactUnit : 0;
         var dartR = rm.sx(5);
         var dartGap = rm.sx(3);
-        var rowX = rm.marginRight - ((dartR * 2) + dartGap + dc.getTextWidthInPixels(spdStr, rm.fLbl) + uW);
-        var minRowX = rm.sx(166);
+        var minRowX = rm.sx(160);
+        var rowX = rm.marginRight - ((dartR * 2) + dartGap + spdW + uW);
+        var showDart = true;
         if (rowX < minRowX) {
-            rowX = rm.marginRight - ((dartR * 2) + rm.sx(2) + dc.getTextWidthInPixels(spdStr, rm.fLbl) + uW);
-            if (rowX < minRowX) { rowX = minRowX; }
+            rowX = rm.marginRight - ((dartR * 2) + rm.sx(2) + spdW + uW);
+            if (rowX < minRowX) {
+                showDart = false;
+            }
         }
         var windCol = VectorIcons.resolveWindColor(session.windType, session.windIsRelative, session.windIsCalm, muted, isNight);
-        VectorIcons.drawWindArrowIcon(
-            dc, rowX + dartR, wedgeBaseY - (rm.bLbl / 2), dartR,
-            session.windArrowDeg, windCol, session.windIsCalm, track, muted
-        );
+        if (showDart) {
+            VectorIcons.drawWindArrowIcon(
+                dc, rowX + dartR, wedgeBaseY - (rm.bLbl / 2), dartR,
+                session.windArrowDeg, windCol, session.windIsCalm, track, muted
+            );
+        }
         if (hasSpd) {
             dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
             dc.drawText(rm.marginRight, botY, rm.fLbl, rm.spdCompactUnitStr, Graphics.TEXT_JUSTIFY_RIGHT);
@@ -607,10 +630,9 @@ module TelemetryBands {
         var iconCy = numY + (rm.hBio / 2);
         var hrZone = session.hrZone;
 
-        // Derive HR/Cadence width & Z5 pill bounds dynamically from actual center '/' left edge (zero magic-number drift across 4 tiers)
+        // Derive HR/Cadence width & Z5 pill bounds dynamically from cached center '/' left edge (zero per-frame measurement)
         var slashX = rm.sx(125);
-        var slashW = dc.getTextWidthInPixels("/", rm.fBio);
-        var slashLeft = slashX - ((slashW + 1) / 2);
+        var slashLeft = slashX - ((rm.wSlashBio + 1) / 2);
         var hrTextX = rm.sx(37);
         var pillX = rm.marginX - rm.sx(2);
         var pillRightPad = rm.sx(5);

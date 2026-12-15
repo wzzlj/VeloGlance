@@ -121,11 +121,17 @@ module PowerBalanceTest {
             }
         }
         if (ok) {
+            // Deplete W' to ~50%, then hide PSUB_WPRIME from ALL 3 slots -> W' MUST stay active & preserve reserve (no 100% reset!)
+            s.wPrimeEngine.setConfig(200, 10000);
+            for (var ws = 1; ws <= 51; ws += 1) {
+                s.wPrimeEngine.update(300, ws * 1000, ws * 1000, true, false);
+            }
             Properties.setValue("powerSubMid", TelemetrySession.PSUB_30S);
             s.reloadSettings();
-            if (s.wPrimeEnabled || s.powerSubMid != TelemetrySession.PSUB_30S) {
+            if (!s.wPrimeEnabled || s.powerSubMid != TelemetrySession.PSUB_30S ||
+                s.wPrimePct == null || (s.wPrimePct as Number) > 65) {
                 ok = false;
-                err = "Expected W' disabled when no power sub-slot uses PSUB_WPRIME";
+                err = "Expected W' reserve to stay intact when cycling PSUB_WPRIME off all slots, got pct=" + s.wPrimePct;
             }
         }
 
@@ -241,10 +247,10 @@ module PowerBalanceTest {
         }
 
         var pe = new PowerEngine(250, 3);
-        if (!pe.restoreNpState(3906250000.0d, 1, 250, 3600) ||
+        if (!pe.restoreNpState(3906250000.0d, 1, 250, 3600, 3600) ||
             pe.normalizedPowerExact == null ||
-            EnvironmentEngine.computeTss(pe.normalizedPowerExact, 250, 3600) != 100) {
-            logger.error("Expected restoreNpState to restore normalizedPowerExact -> TSS=100");
+            EnvironmentEngine.computeTss(pe.normalizedPowerExact, 250, pe.powerActiveSec) != 100) {
+            logger.error("Expected restoreNpState to restore normalizedPowerExact & powerActiveSec -> TSS=100");
             return false;
         }
 
@@ -502,6 +508,184 @@ module PowerBalanceTest {
             return false;
         }
         logger.debug("TrendEngine P2 power micro-bar pause freeze, 0W coasting & wrap passed");
+        return true;
+    }
+
+    (:test)
+    function testP1DecoupledZoneSec0WCoastingAndTssActiveSec(logger as Test.Logger) as Boolean {
+        // 1. In 30s window, 30s @ 300W followed by 10s @ 0W coasting MUST freeze zoneSec strictly at 30s (zero bleed!)
+        var pe = new PowerEngine(250, 30);
+        for (var s = 1; s <= 30; s += 1) {
+            pe.update(300, s * 1000, true);
+        }
+        var zSumBefore = pe.zoneSec[0] + pe.zoneSec[1] + pe.zoneSec[2] + pe.zoneSec[3] + pe.zoneSec[4] + pe.zoneSec[5];
+        for (var c = 31; c <= 40; c += 1) {
+            pe.update(0, c * 1000, true);
+        }
+        var zSumAfter = pe.zoneSec[0] + pe.zoneSec[1] + pe.zoneSec[2] + pe.zoneSec[3] + pe.zoneSec[4] + pe.zoneSec[5];
+        if (zSumBefore != 30 || zSumAfter != 30 || pe.powerActiveSec != 40) {
+            logger.error("Expected 30s window 0W coasting to freeze zoneSec=30, got before=" + zSumBefore + " after=" + zSumAfter);
+            return false;
+        }
+        // 2. Prolonged power dropout MUST freeze powerActiveSec (so TSS stops inflating) & hot-switch MUST NOT resurrect stale 300W
+        for (var d = 41; d <= 50; d += 1) {
+            pe.update(null, d * 1000, true);
+        }
+        if (pe.powerActiveSec != 40 || !pe.npStale) {
+            logger.error("Expected dropout to freeze powerActiveSec=40 & set npStale, got: " + pe.powerActiveSec);
+            return false;
+        }
+        pe.setConfig(250, 10);
+        if (pe.displayPower != null) {
+            logger.error("Expected hot-switch during power dropout NOT to resurrect stale watts, got: " + pe.displayPower);
+            return false;
+        }
+        logger.debug("Decoupled 0W zoneSec freeze, dropout powerActiveSec & no-resurrect hot-switch passed");
+        return true;
+    }
+
+    (:test)
+    function testP1SymmetricLapGpsPendingRestoreAndGradeTimeout(logger as Test.Logger) as Boolean {
+        // 1. Tree-cover 0.5 Hz GPS quantization ([0m, 20m] alternating at 10 m/s = 36 km/h) MUST NOT bias Lap 2 speed down 50%
+        var lap = new LapEngine();
+        lap.markLap(10000, 100.0, 0);
+        var dist = 100.0;
+        for (var i = 1; i <= 10; i += 1) {
+            if ((i % 2) == 0) { dist += 20.0; }
+            lap.update(10000 + (i * 1000), dist, 10.0, 10.0, 220, 220, 0, true);
+        }
+        if (lap.lapAvgSpeedKmh == null || ((lap.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.5) {
+            logger.error("Expected symmetric GPS filter to hold ~36.0 km/h under 0m/20m jitter, got: " + lap.lapAvgSpeedKmh);
+            return false;
+        }
+        // 2. Pending lap anchor restored after 30s offline gap MUST preserve original LAP timestamp (lapTimeSec == 30)
+        lap.markLapPending(1800000);
+        lap.update(1830000, 18300.0, 10.0, 10.0, 220, 220, 100, true);
+        if (lap.lapTimeSec != 30) {
+            logger.error("Expected restored pending lap anchor to preserve 30s offline lap time, got: " + lap.lapTimeSec);
+            return false;
+        }
+        // 3. Corrupted checkpoint ratio (lps=1e9, lpt=1) MUST be rejected cleanly
+        var lapBad = new LapEngine();
+        lapBad.restoreState(0, 0.0, 0, 1.0e9d, 1.0d, false, 1000, 1.0e6d, 1.0d, false);
+        if (lapBad.lapAvgPower != null || lapBad.lapAvgSpeedKmh != null) {
+            logger.error("Expected corrupted checkpoint power/speed ratios to be cleared");
+            return false;
+        }
+        // 4. GradeEngine prolonged null outage (>5s) MUST clear stale grade & VAM
+        var ge = new GradeEngine();
+        for (var g = 1; g <= 20; g += 1) {
+            ge.update(100.0 + (g * 0.2), g * 2.0, 2.0, g * 1000, true);
+        }
+        if (ge.gradePercent == null || ge.vamMph == null) {
+            logger.error("Expected active grade & VAM before dropout");
+            return false;
+        }
+        ge.update(null, null, null, 27000, true); // +7s > 5s MAX_GAP_MS
+        if (ge.gradePercent != null || ge.vamMph != null) {
+            logger.error("Expected >5s sensor null outage to clear stale grade & VAM");
+            return false;
+        }
+        logger.debug("Symmetric Lap GPS filter, pending-lap offline preservation & GradeEngine timeout passed");
+        return true;
+    }
+
+    (:test)
+    function testP1Weather24DayWrapFreshnessAndWPrimeSnapback(logger as Test.Logger) as Boolean {
+        // 1. EnvironmentEngine observation freshness (<=2h fresh, >2h stale) & negative timer wraparound
+        if (!EnvironmentEngine.isObservationFresh(10000, 13600) ||
+            EnvironmentEngine.isObservationFresh(10000, 18000) ||
+            EnvironmentEngine.isObservationFresh(10000, 9000)) {
+            logger.error("Unexpected EnvironmentEngine.isObservationFresh() boundary result");
+            return false;
+        }
+        var env = new EnvironmentEngine();
+        env.update(null, -2147483000, true);
+        env.update(null, -2147482000, true); // Only +1s elapsed in negative timer domain -> must stay throttled
+        env.reset();
+        if (env.tempC != null || env.windSpeedMps != null) {
+            logger.error("Expected EnvironmentEngine.reset() to clear cached weather fields");
+            return false;
+        }
+
+        // 2. WPrimeEngine: single-frame pause sleep + Auto Pause snap-back green-light sprint + capacity-scaled restore
+        var wp = new WPrimeEngine(200, 10000);
+        for (var s = 1; s <= 51; s += 1) {
+            wp.update(300, s * 1000, s * 1000, true, false); // 50%
+        }
+        // Single pause callback followed by 60s sleep, then direct recording resume with 2s timer snap-back & 700W sprint
+        wp.update(0, 51000, 51000, false, true);
+        wp.update(700, 49000, 112000, true, false); // 60s pause recovery (~85%) minus 1s 700W sprint (-500J = -5%) -> ~80%
+        if (wp.percent == null || (wp.percent as Number) < 75 || (wp.percent as Number) > 85) {
+            logger.error("Expected single-frame pause recovery + snap-back sprint ~80%, got: " + wp.percent);
+            return false;
+        }
+        // Capacity-scaled checkpoint restore + W4 low-reserve hysteresis preservation (22% stays alerted)
+        var wp2 = new WPrimeEngine(200, 10000);
+        wp2.restoreState(4400.0, 60000, 20000.0, true); // 4400/20000 = 22% scaled to 10kJ, W4=true preserved
+        if (wp2.percent != 22 || !wp2.isLowReserve) {
+            logger.error("Expected capacity-scaled restore 22% with W4=true, got pct=" + wp2.percent + " low=" + wp2.isLowReserve);
+            return false;
+        }
+        logger.debug("Weather wrap/freshness & WPrime single-pause/snap-back/scaled-restore passed");
+        return true;
+    }
+
+    (:test)
+    function testCpBoundsNormalizationAndStaticZoneSummary(logger as Test.Logger) as Boolean {
+        // 1. criticalPower rejects 1..49W typos (falls back to 0=Auto) & wPrimeJoules clamps [1000..50000]
+        if (TelemetrySession.normalizeCpProp(0) != 0 ||
+            TelemetrySession.normalizeCpProp(30) != 0 ||
+            TelemetrySession.normalizeCpProp(50) != 50 ||
+            TelemetrySession.normalizeCpProp(601) != 0 ||
+            TelemetrySession.normalizeWPrimeProp(500) != 20000 ||
+            TelemetrySession.normalizeWPrimeProp(90000) != 50000) {
+            logger.error("Unexpected normalizeCpProp / normalizeWPrimeProp boundary handling");
+            return false;
+        }
+        // 2. Zero-allocation static PowerEngine.summarizeZones matches custom & fallback zones
+        var zCust = PowerEngine.summarizeZones(250, [0, 110, 150, 180, 210, 240, 300, 4000] as Array<Number>);
+        var zAuto = PowerEngine.summarizeZones(250, null);
+        if (!(zCust[0] as Boolean) || !(zCust[1] as String).equals("110/150/180/210/240/300W") ||
+            (zAuto[0] as Boolean) || (zAuto[1] as String).find("W") == null) {
+            logger.error("Unexpected static PowerEngine.summarizeZones output");
+            return false;
+        }
+        logger.debug("CP/W' normalization & static PowerEngine.summarizeZones passed");
+        return true;
+    }
+
+    (:test)
+    function testEdge540ExactPixelIdentitySnapshot(logger as Test.Logger) as Boolean {
+        // Uses actual baked Tier S BMFont lineHeights (barlow_36 = 33px)
+        var rm = new RenderMetrics();
+        rm.hPower = 70; rm.hPower4 = 52; rm.hSpeed = 46; rm.hBio = 33; rm.hGrade = 27;
+        rm.hZoneBadge = 20; rm.bZoneBadge = 19; rm.hSubVal = 20; rm.bSubVal = 15;
+        rm.hLbl = 16; rm.bLbl = 12; rm.hMicro8 = 10; rm.bMicro8 = 9;
+        rm.applyCanvasLayout(246, 322);
+
+        if (rm.isCompact || rm.centerX != 123 || rm.marginX != 12 || rm.marginRight != 234 ||
+            rm.barMarginX != 9 || rm.marginY != 10 || rm.speedBarH != 2 ||
+            rm.p2BarX != 13 || rm.p2BarW != 220 || rm.p2BarH != 6 || rm.p2BarActiveH != 10 || rm.p2BarR != 3 ||
+            rm.topBarH != 23 || rm.speedBarY != 23 || rm.speedY != 33 || rm.spdSubY != 85 ||
+            rm.p2Y != 113 || rm.powerY != 127 || rm.powerSubY != 203 || rm.dividerY != 230 ||
+            rm.hrY != 248 || rm.bottomY != 297) {
+            logger.error("Edge 540 246x322 anchor drift detected: top=" + rm.topBarH + " spd=" + rm.speedY +
+                " p2=" + rm.p2Y + " pwr=" + rm.powerY + " div=" + rm.dividerY + " hr=" + rm.hrY + " bot=" + rm.bottomY);
+            return false;
+        }
+        // ClimbPro drawer / reduced height (246x271) & 2-field split (246x160) must cleanly enter compact mode
+        rm.applyCanvasLayout(246, 271);
+        if (!rm.isCompact) {
+            logger.error("Expected Edge 540 ClimbPro-reduced height (246x271) to enter compact mode");
+            return false;
+        }
+        rm.applyCanvasLayout(246, 160);
+        if (!rm.isCompact) {
+            logger.error("Expected Edge 540 2-field split (246x160) to enter compact mode");
+            return false;
+        }
+        logger.debug("Edge 540 246x322 real-font pixel snapshot & ClimbPro compact fallback passed");
         return true;
     }
 }

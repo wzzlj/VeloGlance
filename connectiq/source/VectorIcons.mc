@@ -402,9 +402,11 @@ module VectorIcons {
         var availW = boxR - boxL;
         if (availW < 20) { return; }
 
-        var fMax = (frontMax != null && (frontMax as Number) >= 1 && (frontMax as Number) <= 3)
-            ? (frontMax as Number)
-            : 2;
+        // 1x drivetrain detection (SRAM AXS XPLR/Eagle, Campagnolo Ekar): no front derailleur -> single active chainring
+        var isSingle1x = (rearIdx != null && frontIdx == null && (frontMax == null || (frontMax as Number) <= 1));
+        var fMax = isSingle1x
+            ? 1
+            : ((frontMax != null && (frontMax as Number) >= 1 && (frontMax as Number) <= 3) ? (frontMax as Number) : 2);
         var rMax = (rearMax != null && (rearMax as Number) >= 7 && (rearMax as Number) <= 13)
             ? (rearMax as Number)
             : 12;
@@ -443,12 +445,12 @@ module VectorIcons {
         var activeCol = isNight ? LayoutMetrics.NIGHT_GEAR_ACTIVE : LayoutMetrics.DAY_GEAR_ACTIVE;
         var cx = startX;
 
-        // Left: front chainrings (inner/small ~67% height -> outer/big 100% height)
+        // Left: front chainrings (inner/small ~67% height -> outer/big 100% height; 1x single ring stays active)
         for (var f = 1; f <= fMax; f += 1) {
             var fh = (fMax == 1)
                 ? baseMaxH
                 : (baseMinH + Math.round(((baseMaxH - baseMinH) * (58 + ((f - 1) * 42) / (fMax - 1))).toFloat() / 100.0).toNumber());
-            var isActF = (frontIdx != null && (frontIdx as Number) == f);
+            var isActF = isSingle1x || (frontIdx != null && (frontIdx as Number) == f);
             if (isActF) { fh += hiPop; }
             dc.setColor(isActF ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(cx, baseY - fh, fBarW, fh);

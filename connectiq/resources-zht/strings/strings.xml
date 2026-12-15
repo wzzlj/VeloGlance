@@ -41,7 +41,10 @@
     <string id="BotDescent">總下降</string>
     <string id="BotVam">VAM 爬升率</string>
     <string id="BotDest">距離終點</string>
-    <string id="CpTitle">臨界功率 CP（0 跟隨 FTP）</string>
+    <string id="CpTitle">臨界功率 CP（W，0 跟隨 FTP）</string>
     <string id="CpAutoLabel">自動（跟隨 FTP）</string>
     <string id="WPrimeTitle">W' 容量（1000–50000 焦耳）</string>
+    <string id="SourceGarmin">佳明</string>
+    <string id="SourceDefault">預設</string>
+    <string id="SourceAuto">自動</string>
 </strings>

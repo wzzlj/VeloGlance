@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang 的基础类型与 Toybox.Math 的四次方根/舍入运算
-// [OUTPUT]: 导出 PowerEngine 类，提供 1s/3s/10s/30s 功率、30s 滚动均值、1 Hz 整秒桶 NP、佳明原生自定义 7 功率区迟滞（无配置回退 Coggan 7 区）与 6 区时间累计
+// [OUTPUT]: 导出 PowerEngine 类，提供 1s/3s/10s/30s 同源时间归一化功率、精确/取整 NP、有效功率时长、原始 1s 6 区时间累计（0W 严格冻结）与静态自定义分区格式化
 // [POS]: 功率核心算法引擎，被 TelemetrySession 持有与驱动，无 UI 或 Storage 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -22,22 +22,17 @@ class PowerEngine {
     public var usingNativeZones as Boolean = false;
     public var zoneSummaryStr as String = "";
 
-    // 3s time-aware buffer
-    private var _buf3 as Array<Number> = [0, 0, 0];
-    private var _ts3 as Array<Number> = [0, 0, 0];
-    private var _idx3 as Number = 0;
-    private var _cnt3 as Number = 0;
-
     // 30s NP exact 1 Hz integer-second rolling buffer (integer _sum30 -> zero float drift)
-    // Shared with 10s/30s display power & power30s readout (zero extra array allocation)
+    // Shared uniformly across 1s / 3s / 10s / 30s display power & power3s trend (single time-normalized stream)
     private var _buf30 as Array<Number> = new Array<Number>[30];
     private var _idx30 as Number = 0;
     private var _cnt30 as Number = 0;
     private var _sum30 as Number = 0;
     private var _npFourthSum as Double = 0.0d;
     private var _npSampleCount as Number = 0;
+    public var powerActiveSec as Number = 0;
 
-    // Cumulative active seconds per Zwift 6-zone bar slot (Z1..Z5, and Z6+Z7 merged in slot 5)
+    // Cumulative active seconds per Zwift 6-zone bar slot (raw 1s p > 0, no smoothing/hysteresis skew)
     public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
 
     // Cached outputs
@@ -53,6 +48,8 @@ class PowerEngine {
 
     private var _lastTimerSec as Number = -1;
     private var _wasPaused as Boolean = false;
+    private var _hasLivePower as Boolean = false;
+    private var _valid3Since as Number = 0;
     private var _nullSecCount as Number = 0;
 
     function initialize(ftp as Number?, windowSec as Number) {
@@ -130,6 +127,17 @@ class PowerEngine {
         return s + "W";
     }
 
+    // Zero-PowerEngine-allocation helper for SettingsMenu read-only Garmin power zone summary
+    static function summarizeZones(ftp as Number, rawZones as Array<Number>?) as Array<Object> {
+        var parsed = parseGarminPowerZones(rawZones);
+        if (parsed != null) {
+            return [true, formatZoneSummary(parsed as Array<Float>)] as Array<Object>;
+        }
+        var f = (ftp > 0) ? ftp.toFloat() : 250.0;
+        var fb = [f * 0.55, f * 0.75, f * 0.90, f * 1.05, f * 1.20, f * 1.50] as Array<Float>;
+        return [false, formatZoneSummary(fb)] as Array<Object>;
+    }
+
     private function rebuildFallbackBounds() as Void {
         if (_hasCustomZones) {
             return;
@@ -158,22 +166,19 @@ class PowerEngine {
         if (newWin != _windowSec) {
             _windowSec = newWin;
             windowLabel = resolveWindowLabel(_windowSec);
-            if (_windowSec == 1 && _cnt30 > 0) {
-                displayPower = computeTailMean30(1);
+            // Only hot-recompute from _buf30 when live recording power is active (never resurrect stale power during dropout/pause)
+            if (_hasLivePower && !_wasPaused && _cnt30 > 0) {
+                if (_windowSec == 1) {
+                    displayPower = computeTailMean30(1);
+                } else if (_windowSec == 3) {
+                    displayPower = (power3s != null) ? power3s : computeTailMean30(3);
+                } else if (_windowSec == 10) {
+                    displayPower = computeTailMean30(10);
+                } else {
+                    displayPower = (power30s != null) ? power30s : computeTailMean30(30);
+                }
                 refreshCurrentZone();
-            } else if (_windowSec == 3 && power3s != null) {
-                displayPower = power3s;
-                refreshCurrentZone();
-            } else if (_windowSec == 3 && _cnt30 > 0) {
-                displayPower = computeTailMean30(3);
-                refreshCurrentZone();
-            } else if (_windowSec == 10 && _cnt30 > 0) {
-                displayPower = computeTailMean30(10);
-                refreshCurrentZone();
-            } else if (_windowSec == 30 && power30s != null) {
-                displayPower = power30s;
-                refreshCurrentZone();
-            } else {
+            } else if (!_hasLivePower) {
                 resetShortWindow();
             }
         } else {
@@ -182,8 +187,8 @@ class PowerEngine {
     }
 
     function resetShortWindow() as Void {
-        _idx3 = 0;
-        _cnt3 = 0;
+        _hasLivePower = false;
+        _valid3Since = 0;
         displayPower = null;
         power3s = null;
         power3sZone = 0;
@@ -202,6 +207,7 @@ class PowerEngine {
         resetRolling30();
         _npFourthSum = 0.0d;
         _npSampleCount = 0;
+        powerActiveSec = 0;
         normalizedPower = null;
         normalizedPowerExact = null;
         npStale = false;
@@ -246,10 +252,10 @@ class PowerEngine {
     }
 
     function exportNpState() as Array<Object?> {
-        return [_npFourthSum, _npSampleCount, normalizedPower, _lastTimerSec] as Array<Object?>;
+        return [_npFourthSum, _npSampleCount, normalizedPower, _lastTimerSec, powerActiveSec] as Array<Object?>;
     }
 
-    function restoreNpState(fourthSum as Double?, sampleCount as Number?, npVal as Number?, lastSec as Number?) as Boolean {
+    function restoreNpState(fourthSum as Double?, sampleCount as Number?, npVal as Number?, lastSec as Number?, activeSec as Number?) as Boolean {
         if (fourthSum == null || sampleCount == null || sampleCount <= 0 ||
             fourthSum != fourthSum || fourthSum < 0.0d || fourthSum > 1.0e22d) {
             return false;
@@ -265,11 +271,15 @@ class PowerEngine {
         }
         _npFourthSum = fourthSum;
         _npSampleCount = sampleCount;
+        powerActiveSec = (activeSec != null && (activeSec as Number) > 0 && (activeSec as Number) <= 864000)
+            ? (activeSec as Number)
+            : (sampleCount + 29);
         normalizedPowerExact = exactNp;
         normalizedPower = recomputed;
         npStale = true;
         power30s = null;
         _wasPaused = true;
+        _hasLivePower = false;
         if (lastSec != null && lastSec >= 0) {
             _lastTimerSec = lastSec;
         }
@@ -282,9 +292,8 @@ class PowerEngine {
         // so Auto Pause snap-backs (<=10s) never double-count or wipe ride NP.
         if (!isRecording || timerMs == null) {
             _wasPaused = true;
+            _valid3Since = 0;
             _nullSecCount = 0;
-            _idx3 = 0;
-            _cnt3 = 0;
             if (currentPower == null || currentPower < 0 || currentPower > MAX_VALID_POWER) {
                 resetShortWindow();
             } else {
@@ -361,8 +370,11 @@ class PowerEngine {
         _wasPaused = false;
 
         var p = currentPower;
+        _hasLivePower = true;
+        powerActiveSec += deltaSec;
 
-        // Exact 1 Hz integer-second 30s rolling mean -> power30s & NP (exact integer _sum30, zero drift)
+        // Exact 1 Hz integer-second 30s rolling mean -> power3s / 10s / 30s & NP (single time-normalized stream)
+        var npUpdated = false;
         for (var s = 0; s < deltaSec; s += 1) {
             if (_cnt30 == 30) {
                 _sum30 -= _buf30[_idx30];
@@ -378,40 +390,31 @@ class PowerEngine {
                 var p4 = avg30 * avg30 * avg30 * avg30;
                 _npFourthSum += p4;
                 _npSampleCount += 1;
-                var mean4 = _npFourthSum / _npSampleCount.toDouble();
-                var exactNp = Math.pow(mean4, 0.25d).toDouble();
-                normalizedPowerExact = exactNp;
-                normalizedPower = Math.round(exactNp).toNumber();
-                npStale = false;
+                npUpdated = true;
             }
+        }
+        if (npUpdated && _npSampleCount > 0) {
+            var mean4 = _npFourthSum / _npSampleCount.toDouble();
+            var exactNp = Math.pow(mean4, 0.25d).toDouble();
+            normalizedPowerExact = exactNp;
+            normalizedPower = Math.round(exactNp).toNumber();
+            npStale = false;
         }
         if (_cnt30 > 0) {
             power30s = Math.round(_sum30.toFloat() / _cnt30.toFloat()).toNumber();
         }
 
-        // Always maintain time-bounded 3s rolling mean so P2 Power micro-bars & hot 3s switches stay warm in every window mode
-        _buf3[_idx3] = p;
-        _ts3[_idx3] = timerMs;
-        _idx3 = (_idx3 + 1) % 3;
-        if (_cnt3 < 3) {
-            _cnt3 += 1;
-        }
-        var sum3 = 0;
-        var valid3 = 0;
-        for (var i = 0; i < _cnt3; i += 1) {
-            var ageMs = timerMs - _ts3[i];
-            if (ageMs >= 0 && ageMs <= 3500) {
-                sum3 += _buf3[i];
-                valid3 += 1;
-            }
-        }
-        power3s = (valid3 > 0) ? Math.round(sum3.toFloat() / valid3.toFloat()).toNumber() : p;
+        // Uniform 3s rolling power derived from the same time-normalized 1 Hz stream (resets cleanly across pauses)
+        _valid3Since += deltaSec;
+        if (_valid3Since > 3) { _valid3Since = 3; }
+        var p3 = computeTailMean30(_valid3Since);
+        power3s = (p3 != null) ? p3 : p;
         var hasZones = (_hasCustomZones || _ftp != null);
         power3sZone = (power3s != null && (power3s as Number) > 0 && hasZones)
             ? resolveZoneRaw((power3s as Number).toFloat())
             : 0;
 
-        // 1s / time-bounded 3s / 10s (tail of _buf30) / 30s (power30s) display power
+        // Stream 2: Smoothed primary display power (1s / 3s / 10s / 30s)
         if (_windowSec == 1) {
             displayPower = p;
         } else if (_windowSec == 10) {
@@ -423,15 +426,20 @@ class PowerEngine {
             displayPower = power3s;
         }
 
-        // Resolve active power zone with ~2% FTP hysteresis & accumulate exact 1 Hz Zwift 6-zone bar seconds
+        // Stream 3: Hysteresis-smoothed live display zone color & Z-badge
         if (displayPower != null && (displayPower as Number) > 0 && hasZones) {
             currentZone = resolveZoneWithHysteresis((displayPower as Number).toFloat(), currentZone);
-            if (currentZone >= 1 && deltaSec > 0) {
-                var zSlot = (currentZone >= 6) ? 5 : (currentZone - 1);
-                zoneSec[zSlot] += deltaSec;
-            }
         } else {
             currentZone = 0;
+        }
+
+        // Stream 1: Authoritative 6-zone time distribution from raw 1s p > 0 (zero-smoothing, 0W strictly frozen, 100% Connect-aligned)
+        if (p > 0 && deltaSec > 0 && hasZones) {
+            var rawZ = resolveZoneRaw(p.toFloat());
+            if (rawZ >= 1) {
+                var zSlot = (rawZ >= 6) ? 5 : (rawZ - 1);
+                zoneSec[zSlot] += deltaSec;
+            }
         }
     }
 
@@ -467,6 +475,7 @@ class PowerEngine {
     }
 
     private function updateLiveZoneDisplay(watts as Number) as Void {
+        _hasLivePower = true;
         displayPower = watts;
         power3s = watts;
         if (watts > 0 && (_hasCustomZones || _ftp != null)) {

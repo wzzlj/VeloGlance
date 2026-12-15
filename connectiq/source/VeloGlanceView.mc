@@ -22,7 +22,7 @@ class VeloGlanceView extends WatchUi.DataField {
 
     function reloadSettings() as Void {
         _session.reloadSettings();
-        _rm.refreshDeviceSettings();
+        _rm.refreshDeviceSettings(true);
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -50,8 +50,8 @@ class VeloGlanceView extends WatchUi.DataField {
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
-        // Refresh system settings (12/24h clock & Metric/Statute units) at 1 Hz since OS toggles do not invoke onSettingsChanged()
-        _rm.refreshDeviceSettings();
+        // Throttled 15s device-settings poll (immediate on layout/settings reload) avoids 1 Hz DeviceSettings heap churn
+        _rm.refreshDeviceSettings(false);
         if (!_rm.metricsCached) {
             _rm.cacheMetrics(dc);
         } else if (!_rm.unitsMeasured) {
@@ -69,7 +69,11 @@ class VeloGlanceView extends WatchUi.DataField {
         dc.clear();
 
         if (_rm.isCompact) {
-            TelemetryBands.drawCompactLayout(dc, _session, _rm, fg, muted, track, zoneColors, isNight);
+            // Flat top-level dispatch keeps drawZoneTimeBar off drawCompactLayout's stack frame (-35 VM stack slots)
+            if (_rm.compactHasBar) {
+                PowerDeckRenderer.drawCompactZoneBar(dc, _session, _rm, track, zoneColors, isNight);
+            }
+            TelemetryBands.drawCompactLayout(dc, _session, _rm, fg, muted, zoneColors);
             return;
         }
 
@@ -87,6 +91,7 @@ class VeloGlanceView extends WatchUi.DataField {
         } else {
             TelemetryBands.drawGradeWedge(dc, _session, _rm, track, isNight);
         }
+        PowerDeckRenderer.drawFullZoneBar(dc, _session, _rm, track, zoneColors, isNight);
         PowerDeckRenderer.drawHero(dc, _session, _rm, fg, muted, track, zoneColors, isNight);
         PowerDeckRenderer.drawSubRow(dc, _session, _rm, fg, muted, divCol);
         SparklineRenderer.draw(dc, _session, _rm, track, zoneColors, isNight);

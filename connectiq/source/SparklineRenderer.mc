@@ -44,8 +44,7 @@ module SparklineRenderer {
         var yTop = rm.dividerY - (plotH / 2);
 
         if (cnt == 1) {
-            var h0 = tr.hrHist[startIdx];
-            var z0 = session.resolveHrZone(h0);
+            var z0 = tr.hrZoneHist[startIdx];
             var c0 = (z0 >= 1 && z0 <= 5) ? hrPalette[z0 - 1] : (isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED);
             dc.setColor(c0, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(rm.marginRight, rm.dividerY, rm.sx(2));
@@ -73,16 +72,22 @@ module SparklineRenderer {
         var prevY = yTop + plotH - (((firstV - minH) * plotH) / spanH);
 
         dc.setPenWidth(rm.sx(2));
-        var lastCol = isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED;
+        var fallbackCol = isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED;
+        var lastCol = fallbackCol;
+        var setCol = -1;
         for (var k = 1; k < cnt; k += 1) {
-            var v = tr.hrHist[(startIdx + k) % cap];
+            var idx = (startIdx + k) % cap;
+            var v = tr.hrHist[idx];
             var curX = xLeft + ((k * spanW) / denom);
             var curY = yTop + plotH - (((v - minH) * plotH) / spanH);
             if (curY < yTop) { curY = yTop; }
             if (curY > yTop + plotH) { curY = yTop + plotH; }
-            var z = session.resolveHrZone(v);
-            lastCol = (z >= 1 && z <= 5) ? hrPalette[z - 1] : (isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED);
-            dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+            var z = tr.hrZoneHist[idx];
+            lastCol = (z >= 1 && z <= 5) ? hrPalette[z - 1] : fallbackCol;
+            if (lastCol != setCol) {
+                dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+                setCol = lastCol;
+            }
             dc.drawLine(prevX, prevY, curX, curY);
             prevX = curX;
             prevY = curY;
@@ -91,7 +96,9 @@ module SparklineRenderer {
 
         // 1 Hz subtle breathing heartbeat dot at rightmost live HR sample
         var pulseR = ((tr.hrHistIdx % 2) == 0) ? rm.sx(3) : rm.sx(2);
-        dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+        if (lastCol != setCol) {
+            dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+        }
         dc.fillCircle(prevX, prevY, pulseR);
     }
 
@@ -136,12 +143,17 @@ module SparklineRenderer {
         var stepX = barW + barGap;
         var slotOffset = cap - cnt;
 
+        var setCol = -1;
         for (var k = 0; k < cnt; k += 1) {
             var idx = (startIdx + k) % cap;
             var w = tr.pwrHist[idx];
+            if (w < 0) { continue; } // Explicit dropout gap: leave blank slot instead of faking 0W
             var bx = startX + ((slotOffset + k) * stepX);
-            if (w <= 0) {
-                dc.setColor(track, Graphics.COLOR_TRANSPARENT);
+            if (w == 0) {
+                if (track != setCol) {
+                    dc.setColor(track, Graphics.COLOR_TRANSPARENT);
+                    setCol = track;
+                }
                 dc.fillRectangle(bx, yBot - zeroH, barW, zeroH);
             } else {
                 var bh = ((w * plotH) + (maxP / 2)) / maxP;
@@ -149,7 +161,10 @@ module SparklineRenderer {
                 if (bh > plotH) { bh = plotH; }
                 var z = tr.pwrZoneHist[idx];
                 var col = (z >= 1 && z <= LayoutMetrics.POWER_ZONE_COUNT) ? zoneColors[z - 1] : track;
-                dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                if (col != setCol) {
+                    dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                    setCol = col;
+                }
                 dc.fillRectangle(bx, yBot - bh, barW, bh);
             }
         }

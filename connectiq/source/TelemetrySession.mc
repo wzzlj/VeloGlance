@@ -54,10 +54,12 @@ class TelemetrySession {
 
     private const CHECKPOINT_KEY = "vg_ckpt_v1";
     private const CHECKPOINT_INTERVAL_MS = 30000;
+    private const ANT_RETRY_INTERVAL_MS = 30000;
+    private const SETTINGS_SCHEMA_VER = 2;
     private const MAX_VALID_SPEED_MPS = 42.0;
     private const MAX_VALID_HR = 240;
     private const MAX_VALID_CADENCE = 240;
-    private const MAX_VALID_POWER = 3000;
+    private const MAX_VALID_POWER = 2500;
     private const MAX_VALID_CALORIES = 50000;
     private const MAX_VALID_DIST_M = 10000000.0;
 
@@ -147,7 +149,10 @@ class TelemetrySession {
     private var _lastRideDistM as Float? = null;
     private var _baselineReady as Boolean = false;
     private var _lapExplicitlyMarked as Boolean = false;
+    private var _lastLapRestored as Boolean = false;
     private var _lastCheckpointMs as Number = -1;
+    private var _hasAntRetry as Boolean = false;
+    private var _lastAntRetryMs as Number = 0;
     private var _lastStartSec as Number? = null;
     private var _lastTimerMs as Number = -1;
     private var _lastElapsedMs as Number? = null;
@@ -160,7 +165,7 @@ class TelemetrySession {
         powerBalanceEngine = new PowerBalanceEngine();
         environmentEngine = new EnvironmentEngine();
         trendEngine = new TrendEngine();
-        loadHrZones();
+        migrateLegacySettingsOnce();
         reloadSettings();
     }
 
@@ -179,26 +184,31 @@ class TelemetrySession {
         return true;
     }
 
+    // Matches Garmin UserProfile.getHeartRateZones() [minZ1, maxZ1, maxZ2, maxZ3, maxZ4, maxZ5] inclusive upper bounds
     static function resolveHrZoneFrom(hr as Number?, zones as Array<Number>) as Number {
         if (hr == null || (hr as Number) <= 0 || zones.size() < 6) { return 0; }
         var h = hr as Number;
-        if (h < zones[1]) { return 1; }
-        if (h < zones[2]) { return 2; }
-        if (h < zones[3]) { return 3; }
-        if (h < zones[4]) { return 4; }
+        if (h <= zones[1]) { return 1; }
+        if (h <= zones[2]) { return 2; }
+        if (h <= zones[3]) { return 3; }
+        if (h <= zones[4]) { return 4; }
         return 5;
     }
 
     function loadHrZones() as Void {
         if (UserProfile has :getHeartRateZones) {
-            var sport = (UserProfile has :getCurrentSport)
-                ? UserProfile.getCurrentSport()
-                : UserProfile.HR_ZONE_SPORT_BIKING;
-            var z = UserProfile.getHeartRateZones(sport);
-            if (!isValidHrZones(z)) {
-                z = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_GENERIC);
+            try {
+                var sport = (UserProfile has :getCurrentSport)
+                    ? UserProfile.getCurrentSport()
+                    : UserProfile.HR_ZONE_SPORT_BIKING;
+                var z = UserProfile.getHeartRateZones(sport);
+                if (!isValidHrZones(z)) {
+                    z = UserProfile.getHeartRateZones(UserProfile.HR_ZONE_SPORT_GENERIC);
+                }
+                if (isValidHrZones(z)) { _hrZones = z as Array<Number>; }
+            } catch (e) {
+                // Keep default monotonic HR zones on unexpected firmware error
             }
-            if (isValidHrZones(z)) { _hrZones = z as Array<Number>; }
         }
     }
 
@@ -264,21 +274,19 @@ class TelemetrySession {
         powerEngine.setConfig(activeFtp, resolvePowerWindowProp());
         powerZonesNative = powerEngine.setCustomPowerZones(rawZones);
 
-        ftpDisplayStr = activeFtp.format("%d") + (ftpIsNative ? " W (Garmin)" : " W (Default)");
+        ftpDisplayStr = activeFtp.format("%d") + " W (" + (ftpIsNative ? "Garmin" : "Default") + ")";
         powerZonesDisplayStr = (powerZonesNative ? "Garmin " : "Auto ") + powerEngine.zoneSummaryStr;
         syncReadOnlyProp("detectedFtp", ftpDisplayStr);
         syncReadOnlyProp("detectedPowerZones", powerZonesDisplayStr);
     }
 
-    private function syncReadOnlyProp(key as String, val as String) as Void {
+    static function syncReadOnlyProp(key as String, val as String) as Void {
         try {
             var cur = Properties.getValue(key);
             if (!(cur instanceof String) || !(cur as String).equals(val)) {
                 Properties.setValue(key, val);
             }
-        } catch (e) {
-            // Ignore property write errors in unit-test or constrained environments
-        }
+        } catch (e) {}
     }
 
     static function resolvePowerWindowProp() as Number {
@@ -297,14 +305,35 @@ class TelemetrySession {
         return (powerSubLeft == mode || powerSubMid == mode || powerSubRight == mode);
     }
 
+    // One-time lossless migration for v2.5.0 Store upgrades (preserves legacy 30s sub-slot choice if present)
+    function migrateLegacySettingsOnce() as Void {
+        try {
+            if (coerceNumberProp(Properties.getValue("settingsVersion"), 0) >= SETTINGS_SCHEMA_VER) { return; }
+            var oldSub = Properties.getValue("powerSubSlot");
+            if (oldSub != null && coerceNumberProp(oldSub, 0) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), PSUB_LP) == PSUB_LP) {
+                Properties.setValue("powerSubMid", PSUB_30S);
+            }
+            Properties.setValue("settingsVersion", SETTINGS_SCHEMA_VER);
+        } catch (e) {}
+    }
+
+    static function normalizeCpProp(raw as Object?) as Number {
+        var cp = coerceNumberProp(raw, 0);
+        return (cp >= 50 && cp <= 600) ? cp : 0;
+    }
+
+    static function normalizeWPrimeProp(raw as Object?) as Number {
+        var wp = coerceNumberProp(raw, 20000);
+        if (wp < 1000) { return 20000; }
+        return (wp > 50000) ? 50000 : wp;
+    }
+
     function reloadSettings() as Void {
         loadNativePowerProfile();
-        var cp = readNumberProp("criticalPower", 0);
-        if (cp < 0) { cp = 0; }
-        else if (cp > 600) { cp = 600; }
-        var wPrime = readNumberProp("wPrimeJoules", 20000);
-        if (wPrime < 1000) { wPrime = 20000; }
-        else if (wPrime > 50000) { wPrime = 50000; }
+        var cp = 0;
+        var wPrime = 20000;
+        try { cp = normalizeCpProp(Properties.getValue("criticalPower")); } catch (e) {}
+        try { wPrime = normalizeWPrimeProp(Properties.getValue("wPrimeJoules")); } catch (e) {}
 
         speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_MAX);
         gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WIND_SPEED);
@@ -315,17 +344,16 @@ class TelemetrySession {
         bottomMid = resolveBoundedProp("bottomMid", BOT_ASCENT, BOT_ASCENT, BOT_DEST);
         bottomRight = resolveBoundedProp("bottomRight", BOT_ALTITUDE, BOT_ASCENT, BOT_DEST);
 
-        if (!usesPowerSlot(PSUB_WPRIME)) {
-            wPrimeEngine.setConfig(null, null);
-        } else {
-            wPrimeEngine.setConfig((cp > 0) ? cp : activeFtp, wPrime);
-        }
+        // Decouple physiological W'bal lifecycle from display slot selection: keep tracking in background
+        // (~10 float ops/sec, 0 allocs) so cycling or moving slots mid-ride never wipes W' reserve back to 100%.
+        wPrimeEngine.setConfig((cp >= 50) ? cp : activeFtp, wPrime);
 
         // Lazy ANT+ BikePower lifecycle: allocate ONLY when any power sub-slot uses L/R Balance
         if (usesPowerSlot(PSUB_LR)) {
-            ensureBikePower();
+            ensureBikePower(System.getTimer());
         } else {
             _bikePower = null;
+            _hasAntRetry = false;
             powerBalanceEngine.reset();
         }
 
@@ -333,47 +361,36 @@ class TelemetrySession {
         syncEngineOutputs();
     }
 
-    private function ensureBikePower() as Void {
+    private function ensureBikePower(nowMs as Number) as Void {
         if (_bikePower != null) { return; }
+        if (_hasAntRetry) {
+            var dt = nowMs - _lastAntRetryMs;
+            if (dt >= 0 && dt < ANT_RETRY_INTERVAL_MS) { return; }
+        }
         if (Toybox has :AntPlus) {
-            try {
-                _bikePower = new AntPlus.BikePower(null);
-            } catch (e) {
-                _bikePower = null;
-            }
+            try { _bikePower = new AntPlus.BikePower(null); _hasAntRetry = false; }
+            catch (e) { _bikePower = null; _hasAntRetry = true; _lastAntRetryMs = nowMs; }
         }
     }
 
     private function pollPowerBalance(rawPower as Number?, nowMs as Number) as Void {
-        if (!usesPowerSlot(PSUB_LR)) {
-            return;
-        }
-        ensureBikePower();
-        var isPedaling = (rawPower != null && (rawPower as Number) > 0);
-        if (_bikePower != null && isPedaling) {
+        if (!usesPowerSlot(PSUB_LR)) { return; }
+        ensureBikePower(nowMs);
+        if (_bikePower != null && rawPower != null && (rawPower as Number) > 0) {
             try {
-                var bp = _bikePower as AntPlus.BikePower;
-                var st = bp.getDeviceState();
+                var st = (_bikePower as AntPlus.BikePower).getDeviceState();
                 if (st != null && st.state == AntPlus.DEVICE_STATE_TRACKING) {
-                    var bal = bp.getPedalPowerBalance();
-                    if (bal != null) {
-                        powerBalanceEngine.recordSample(bal.pedalPowerPercent, bal.rightPedalIndicator, nowMs);
-                    }
+                    var bal = (_bikePower as AntPlus.BikePower).getPedalPowerBalance();
+                    if (bal != null) { powerBalanceEngine.recordSample(bal.pedalPowerPercent, bal.rightPedalIndicator, nowMs); }
                 }
-            } catch (e) {
-                // Never disrupt telemetry if ANT+ stack reports transient exception
-            }
+            } catch (e) {}
         }
         powerBalanceEngine.update(nowMs);
     }
 
     function clearCheckpoint() as Void {
         _lastCheckpointMs = -1;
-        try {
-            Storage.deleteValue(CHECKPOINT_KEY);
-        } catch (e) {
-            // Ignore storage errors on constrained devices
-        }
+        try { Storage.deleteValue(CHECKPOINT_KEY); } catch (e) {}
     }
 
     function saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Void {
@@ -386,22 +403,24 @@ class TelemetrySession {
             : ((wpElapsed != null && (wpElapsed as Number) >= 0) ? wpElapsed : null);
         var payload = {
             "s" => startSec, "t" => timerMs, "el" => savedElapsed,
-            "np4" => np[0], "npc" => np[1], "npv" => np[2], "npt" => np[3],
+            "np4" => np[0], "npc" => np[1], "npv" => np[2], "npt" => np[3], "pas" => np[4],
             "zt" => powerEngine.exportZoneSec(),
-            "wb" => wp[0], "wt" => wp[1],
+            "wb" => wp[0], "wt" => wp[1], "wm" => wp[3], "wl" => wp[4],
             "lt" => lp[0], "ld" => lp[1], "la" => lp[2],
             "lps" => lp[3], "lpt" => lp[4], "l1" => lp[5], "ll" => lp[6],
             "lvd" => lp[7], "lvt" => lp[8], "lpa" => lp[9]
         };
+        // Advance _lastCheckpointMs unconditionally so failed flash writes back off by CHECKPOINT_INTERVAL_MS
+        _lastCheckpointMs = timerMs;
         try {
             Storage.setValue(CHECKPOINT_KEY, payload as Storage.ValueType);
-            _lastCheckpointMs = timerMs;
         } catch (e) {
             // Never disrupt rendering if storage write fails
         }
     }
 
     function tryRestoreCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Boolean {
+        _lastLapRestored = false;
         try {
             var raw = Storage.getValue(CHECKPOINT_KEY);
             if (!(raw instanceof Dictionary)) { return false; }
@@ -409,13 +428,15 @@ class TelemetrySession {
             var savedStart = asNum(d.get("s"));
             var savedTimer = asNum(d.get("t"));
             if (savedStart == null || savedTimer == null ||
-                (savedStart as Number) != startSec || (savedTimer as Number) > (timerMs + 10000)) {
+                (savedStart as Number) != startSec || ((savedTimer as Number) - timerMs) > 10000) {
                 return false;
             }
 
-            var npOk = powerEngine.restoreNpState(asDbl(d.get("np4")), asNum(d.get("npc")), asNum(d.get("npv")), asNum(d.get("npt")));
+            var npOk = powerEngine.restoreNpState(
+                asDbl(d.get("np4")), asNum(d.get("npc")), asNum(d.get("npv")), asNum(d.get("npt")), asNum(d.get("pas"))
+            );
             var ztOk = powerEngine.restoreZoneSec(d.get("zt"));
-            var wpOk = wPrimeEngine.restoreState(asFlt(d.get("wb")), asNum(d.get("wt")));
+            var wpOk = wPrimeEngine.restoreState(asFlt(d.get("wb")), asNum(d.get("wt")), asFlt(d.get("wm")), asBool(d.get("wl")));
 
             if (wpOk) {
                 var savedElapsed = asNum(d.get("el"));
@@ -436,6 +457,7 @@ class TelemetrySession {
                     asDbl(d.get("lvd")), asDbl(d.get("lvt")), asBool(d.get("lpa"))
                 );
             }
+            _lastLapRestored = lapOk;
 
             if (!npOk && !ztOk && !wpOk && !lapOk) {
                 return false;
@@ -449,12 +471,9 @@ class TelemetrySession {
         }
     }
 
-    // Flush active session checkpoint on app shutdown / profile switch without overwriting uninitialized or new-ride state
+    // Flush active session checkpoint using timestamps actually processed by models (never outrun model integration)
     function flushCheckpoint() as Void {
         if (!_baselineReady) { return; }
-        var startSec = _lastStartSec;
-        var tMs = _lastTimerMs;
-        var elMs = _lastElapsedMs;
         var info = Activity.getActivityInfo();
         if (info != null) {
             if (info.timerTime != null && (info.timerTime as Number) == 0) {
@@ -465,11 +484,10 @@ class TelemetrySession {
             if (infoStart != null && _lastStartSec != null && infoStart != (_lastStartSec as Number)) {
                 return;
             }
-            if (infoStart != null) { startSec = infoStart; }
-            if (info.timerTime != null && (info.timerTime as Number) > 0) { tMs = info.timerTime as Number; }
-            if (info.elapsedTime != null) { elMs = info.elapsedTime; }
         }
-        if (startSec != null && tMs > 0) { saveCheckpoint(startSec as Number, tMs, elMs); }
+        if (_lastStartSec != null && _lastTimerMs > 0) {
+            saveCheckpoint(_lastStartSec as Number, _lastTimerMs, _lastElapsedMs);
+        }
     }
 
     function resetActivityState() as Void {
@@ -477,7 +495,7 @@ class TelemetrySession {
         clearCheckpoint();
         _rideValidDistM = 0.0d; _rideValidTimeMs = 0.0d;
         _lastSpeedTimerMs = -1; _maxSeenTimerMs = -1; _lastRideDistM = null;
-        _baselineReady = false; _lapExplicitlyMarked = false;
+        _baselineReady = false; _lapExplicitlyMarked = false; _lastLapRestored = false;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
         speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
         distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0;
@@ -496,20 +514,19 @@ class TelemetrySession {
         var tMs = (info != null) ? info.timerTime : null;
         var startSec = (info != null && info.startTime != null) ? (info.startTime as Time.Moment).value() : null;
         var elMs = (info != null) ? info.elapsedTime : null;
+        triggerLapAt(tMs, startSec, elMs);
+    }
 
-        // Mark lap explicitly FIRST so checkpoint restore only recovers ride NP/W' without polluting lapEngine
+    function triggerLapAt(tMs as Number?, startSec as Number?, elMs as Number?) as Void {
+        if (tMs == null || (tMs as Number) <= 0) { return; }
         _lapExplicitlyMarked = true;
-        if (!_baselineReady && startSec != null && tMs != null && (tMs as Number) > 0) {
+        if (!_baselineReady && startSec != null) {
             tryRestoreCheckpoint(startSec as Number, tMs as Number, elMs);
             _baselineReady = true;
         }
-
-        // Atomic lap handoff: clear UI readouts immediately and lock (timerTime, elapsedDistance, totalAscent)
-        // from the next synchronized compute(info) frame to eliminate sub-second phase skew & stale info glitches.
         lapEngine.markLapPending(tMs);
         syncEngineOutputs();
-
-        if (_baselineReady && startSec != null && tMs != null && (tMs as Number) > 0) {
+        if (_baselineReady && startSec != null) {
             _lastStartSec = startSec;
             _lastTimerMs = tMs as Number;
             _lastElapsedMs = elMs;
@@ -548,17 +565,20 @@ class TelemetrySession {
         if (elapsedMs != null) { _lastElapsedMs = elapsedMs; }
         timerSec = (timerMs != null) ? ((timerMs as Number) / 1000) : 0;
 
-        if (!_baselineReady && timerMs != null) {
+        // Only latch _baselineReady once a real activity identity (startSec != null && timerMs > 0) arrives.
+        // Prevents pre-hydration firmware frames (timerMs == 0 / startSec == null) on "Resume Later" from losing checkpoints!
+        if (!_baselineReady && startSec != null && timerMs != null && (timerMs as Number) > 0) {
             var t0 = timerMs as Number;
             _baselineReady = true;
-            var restored = (startSec != null && t0 > 0) ? tryRestoreCheckpoint(startSec as Number, t0, elapsedMs) : false;
-            if (!_lapExplicitlyMarked && !restored) {
+            tryRestoreCheckpoint(startSec as Number, t0, elapsedMs);
+            if (!_lapExplicitlyMarked && !_lastLapRestored) {
                 if (t0 > 5000) { lapEngine.seedFrom(t0, cleanDistM, ascNum); }
                 else { lapEngine.resetAll(); }
             }
         }
 
         var nowMs = System.getTimer();
+        var started = (timerMs != null && (timerMs as Number) > 0);
         powerEngine.update(info.currentPower, timerMs, isRecording);
         wPrimeEngine.update(info.currentPower, timerMs, elapsedMs, isRecording, isPaused);
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
@@ -569,25 +589,29 @@ class TelemetrySession {
         var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
         trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
 
-        if (isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
+        if (_baselineReady && isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
             saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs);
         }
 
         updateRideSpeed(info.currentSpeed, info.averageSpeed, cleanDistM, timerMs, isRecording);
 
-        var rawMaxSpd = (info has :maxSpeed) ? info.maxSpeed : null;
-        var bestMaxSpd = _maxSpeedHighWaterMps;
-        if (isValidSpeedMps(rawMaxSpd) && (rawMaxSpd as Float) > bestMaxSpd) { bestMaxSpd = rawMaxSpd as Float; }
-        if (isRecording && isValidSpeedMps(info.currentSpeed) && (info.currentSpeed as Float) > bestMaxSpd) { bestMaxSpd = info.currentSpeed as Float; }
-        _maxSpeedHighWaterMps = bestMaxSpd;
-        maxSpeedKmh = (bestMaxSpd > 0.0) ? (bestMaxSpd * 3.6) : null;
+        if (started) {
+            var rawMaxSpd = (info has :maxSpeed) ? info.maxSpeed : null;
+            var bestMaxSpd = _maxSpeedHighWaterMps;
+            if (isValidSpeedMps(rawMaxSpd) && (rawMaxSpd as Float) > bestMaxSpd) { bestMaxSpd = rawMaxSpd as Float; }
+            if (isRecording && isValidSpeedMps(info.currentSpeed) && (info.currentSpeed as Float) > bestMaxSpd) { bestMaxSpd = info.currentSpeed as Float; }
+            _maxSpeedHighWaterMps = bestMaxSpd;
+            maxSpeedKmh = (bestMaxSpd > 0.0) ? (bestMaxSpd * 3.6) : null;
+        } else {
+            maxSpeedKmh = null;
+        }
 
         // Sensor sanity guards (NEVER divide currentCadence by 2; 0 RPM is valid coasting; <=240 blocks 0xFF=255 sentinels)
         var rawHr = info.currentHeartRate;
         hrVal = (rawHr != null && (rawHr as Number) > 0 && (rawHr as Number) <= MAX_VALID_HR) ? rawHr : null;
         hrZone = resolveHrZone(hrVal);
-        trendEngine.recordHrSample(hrVal, nowMs / 1000);
+        trendEngine.recordHrSample(hrVal, hrZone, nowMs / 1000);
 
         var rawCad = info.currentCadence;
         cadenceVal = (rawCad != null && (rawCad as Number) >= 0 && (rawCad as Number) <= MAX_VALID_CADENCE) ? rawCad : null;
@@ -599,40 +623,49 @@ class TelemetrySession {
         var cleanDestM = sanitizeDistM((info has :distanceToDestination) ? info.distanceToDestination : null);
         destDistKm = (cleanDestM != null) ? ((cleanDestM as Float) / 1000.0) : null;
 
-        // Electronic shifting (Di2 / AXS / EPS unified via native Activity.Info — 0 extra ANT+ radio overhead)
+        // Electronic shifting (zero heap allocation via scalar sanitizers; short-circuits when unpaired)
         var rawFIdx = (info has :frontDerailleurIndex) ? info.frontDerailleurIndex : null;
         var rawFMax = (info has :frontDerailleurMax) ? info.frontDerailleurMax : null;
         var rawRIdx = (info has :rearDerailleurIndex) ? info.rearDerailleurIndex : null;
         var rawRMax = (info has :rearDerailleurMax) ? info.rearDerailleurMax : null;
-        var fGear = EnvironmentEngine.sanitizeGear(rawFIdx, rawFMax, 1, 3, 2);
-        var rGear = EnvironmentEngine.sanitizeGear(rawRIdx, rawRMax, 7, 13, 12);
-        frontGearIdx = fGear[0];
-        frontGearMax = fGear[1];
-        rearGearIdx = rGear[0];
-        rearGearMax = rGear[1];
-
-        // Ride Average Power (Garmin native Activity.Info.averagePower, respects device zero-averaging preference)
-        var rawAvgP = (info has :averagePower) ? info.averagePower : null;
-        avgPowerVal = (rawAvgP != null && (rawAvgP as Number) >= 0 && (rawAvgP as Number) <= MAX_VALID_POWER)
-            ? (rawAvgP as Number)
-            : null;
-
-        // Ride Max Power (native Activity.Info.maxPower + recording high-water guard) & Calories
-        var rawMaxP = (info has :maxPower) ? info.maxPower : null;
-        var bestMaxP = _maxPowerHighWater;
-        if (rawMaxP != null && (rawMaxP as Number) > 0 && (rawMaxP as Number) <= MAX_VALID_POWER) {
-            if ((rawMaxP as Number) > bestMaxP) { bestMaxP = rawMaxP as Number; }
+        if (rawFIdx == null && rawFMax == null && rawRIdx == null && rawRMax == null) {
+            frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
+        } else {
+            frontGearIdx = EnvironmentEngine.sanitizeGearIdx(rawFIdx, 3);
+            frontGearMax = EnvironmentEngine.sanitizeGearMax(frontGearIdx, rawFMax, 1, 3, 2);
+            rearGearIdx = EnvironmentEngine.sanitizeGearIdx(rawRIdx, 13);
+            rearGearMax = EnvironmentEngine.sanitizeGearMax(rearGearIdx, rawRMax, 7, 13, 12);
         }
-        if (isRecording && info.currentPower != null && (info.currentPower as Number) > 0 && (info.currentPower as Number) <= MAX_VALID_POWER) {
-            if ((info.currentPower as Number) > bestMaxP) { bestMaxP = info.currentPower as Number; }
-        }
-        _maxPowerHighWater = bestMaxP;
-        maxPowerVal = (bestMaxP > 0) ? bestMaxP : null;
 
-        var rawCal = (info has :calories) ? info.calories : null;
-        caloriesVal = (rawCal != null && (rawCal as Number) >= 0 && (rawCal as Number) <= MAX_VALID_CALORIES)
-            ? (rawCal as Number)
-            : null;
+        // Pre-start guarded Ride Average Power, Max Power & Calories (blocks stale previous-ride high-water poisoning)
+        if (started && (timerMs as Number) >= 1000) {
+            var rawAvgP = (info has :averagePower) ? info.averagePower : null;
+            avgPowerVal = (rawAvgP != null && (rawAvgP as Number) >= 0 && (rawAvgP as Number) <= MAX_VALID_POWER)
+                ? (rawAvgP as Number)
+                : null;
+        } else {
+            avgPowerVal = null;
+        }
+        if (started) {
+            var rawMaxP = (info has :maxPower) ? info.maxPower : null;
+            var bestMaxP = _maxPowerHighWater;
+            if (rawMaxP != null && (rawMaxP as Number) > 0 && (rawMaxP as Number) <= MAX_VALID_POWER) {
+                if ((rawMaxP as Number) > bestMaxP) { bestMaxP = rawMaxP as Number; }
+            }
+            if (isRecording && info.currentPower != null && (info.currentPower as Number) > 0 && (info.currentPower as Number) <= MAX_VALID_POWER) {
+                if ((info.currentPower as Number) > bestMaxP) { bestMaxP = info.currentPower as Number; }
+            }
+            _maxPowerHighWater = bestMaxP;
+            maxPowerVal = (bestMaxP > 0) ? bestMaxP : null;
+
+            var rawCal = (info has :calories) ? info.calories : null;
+            caloriesVal = (rawCal != null && (rawCal as Number) >= 0 && (rawCal as Number) <= MAX_VALID_CALORIES)
+                ? (rawCal as Number)
+                : null;
+        } else {
+            maxPowerVal = null;
+            caloriesVal = null;
+        }
 
         syncEngineOutputs();
     }
@@ -701,7 +734,7 @@ class TelemetrySession {
         wPrimeEnabled = wPrimeEngine.isEnabled; wPrimePct = wPrimeEngine.percent; wPrimeLowAlert = wPrimeEngine.isLowReserve;
         lrLeftPct = powerBalanceEngine.leftPct; lrRightPct = powerBalanceEngine.rightPct;
         intensityFactor = EnvironmentEngine.computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
-        tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, timerSec);
+        tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, powerEngine.powerActiveSec);
         gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
         weatherTempC = environmentEngine.tempC;
         windArrowDeg = environmentEngine.windArrowDeg;
@@ -716,11 +749,6 @@ class TelemetrySession {
         if (distM == null) { return null; }
         var d = distM as Float;
         return (d == d && d >= 0.0 && d <= MAX_VALID_DIST_M) ? d : null;
-    }
-
-    private function readNumberProp(key as String, fallback as Number) as Number {
-        try { return coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
-        return fallback;
     }
 
     private function asNum(v as Object?) as Number? {
@@ -741,7 +769,5 @@ class TelemetrySession {
         return (v instanceof Long) ? v.toDouble() : null;
     }
 
-    private function asBool(v as Object?) as Boolean? {
-        return (v instanceof Boolean) ? v : null;
-    }
+    private function asBool(v as Object?) as Boolean? { return (v instanceof Boolean) ? v : null; }
 }

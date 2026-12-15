@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-42}"
+MIN_TESTS="${MIN_TESTS:-46}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -152,9 +152,12 @@ if manifest_path in parsed_xml:
         manifest_version = app_el.attrib.get("version", "").strip()
     prod_set = set(manifest_products)
     missing_prods = sorted(EXPECTED_PRODUCTS - prod_set)
+    extra_prods = sorted(prod_set - EXPECTED_PRODUCTS)
     legacy_prods = sorted(prod_set & FORBIDDEN_LEGACY)
     if missing_prods:
         fail(f"connectiq/manifest.xml: missing required Edge product(s): {', '.join(missing_prods)}")
+    if extra_prods:
+        fail(f"connectiq/manifest.xml: unexpected product(s) outside 7-device matrix: {', '.join(extra_prods)}")
     if legacy_prods:
         fail(f"connectiq/manifest.xml: legacy unsupported 30-series/older product(s) present: {', '.join(legacy_prods)}")
 
@@ -292,7 +295,7 @@ REQUIRED_GLYPHS = {
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+-",
     "barlow_zone.fnt": "Z0123456789-:",
-    "barlow_sub_17.fnt": "0123456789.:/%+-°abcfhiklmpstAFGIMSTWX' ",
+    "barlow_sub_17.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
     "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
@@ -391,7 +394,9 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         return sum(adv[ord(ch)] for ch in s)
 
     for f_name, req in REQUIRED_GLYPHS.items():
-        if f_name in font_advances:
+        if f_name not in font_advances:
+            fail(f"[{tier_label}] Missing required BMFont file '{f_name}' in {tier_dir_name}/fonts/")
+        else:
             text_px(f_name, req)
 
     # Strict Tabular Figures invariant: all 7 numeric telemetry fonts share exact equal xadvance across '0'..'9'
@@ -563,11 +568,11 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
         if w1_ext > grade_sub_box:
             fail(f"[{tier_label}] Grade Sub-Slot W1+U1 extreme '-10° ↗ 12' ({w1_ext}px) > box width ({grade_sub_box}px)")
-        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 100km/h" fits inside right wind speed box
-        w2_box = margin_r - sx_for(canvas_w, 166)
-        w2_ext = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "100") + text_px("barlow_lbl_13.fnt", "km/h")
+        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 120km/h" fits inside right wind speed box (minRowX = sx(160))
+        w2_box = margin_r - sx_for(canvas_w, 160)
+        w2_ext = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "120") + text_px("barlow_lbl_13.fnt", "km/h")
         if w2_ext > w2_box:
-            fail(f"[{tier_label}] Grade Sub-Slot W2+U2 '↗ 100km/h' ({w2_ext}px) > box width ({w2_box}px)")
+            fail(f"[{tier_label}] Grade Sub-Slot W2+U2 '↗ 120km/h' ({w2_ext}px) > box width ({w2_box}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
         grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         grd_start = margin_r - sx_for(canvas_w, 2) - grd_w
@@ -648,8 +653,8 @@ for mc in mc_files:
         if tag not in head:
             fail(f"{rel}: missing GEB L3 header tag '{tag}'")
 
-    if not is_test and mc.name in {"TelemetryBands.mc", "PowerDeckRenderer.mc", "SparklineRenderer.mc", "BottomBarRenderer.mc", "VectorIcons.mc", "VeloGlanceView.mc"}:
-        # Shackles hard gate: Monkey C accumulates every local var across all if/else branches in one VM stack frame
+    if not is_test:
+        # Shackles hard gate across ALL production .mc files: Monkey C allocates every var across if/else into one stack frame
         fn_re = re.compile(r"^\s*(?:private\s+|public\s+|static\s+)?function\s+([A-Za-z0-9_]+)\s*\(")
         var_re = re.compile(r"\bvar\s+[A-Za-z0-9_]+")
         cur_fn = None
@@ -921,9 +926,11 @@ if not m:
     sys.exit(1)
 status = m.group(1).upper()
 passed, failed, errors = int(m.group(2)), int(m.group(3)), int(m.group(4))
-if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests:
+# Note: Garmin CIQ SDK 9.3.x `monkeydo -t` returns exit code 1 on macOS even on 100% PASSED runs;
+# enforce parsed PASSED summary + 0 failed + 0 errors + zero unhandled runtime Error/Exception strings.
+if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests or "Stack Overflow" in out or "Out Of Memory" in out:
     print(out, file=sys.stderr)
-    print(f"[FAIL] [{dev}] VM unit tests failed (status={status}, passed={passed}, failed={failed}, errors={errors}, min={min_tests})", file=sys.stderr)
+    print(f"[FAIL] [{dev}] VM unit tests failed (rc={rc}, status={status}, passed={passed}, failed={failed}, errors={errors}, min={min_tests})", file=sys.stderr)
     sys.exit(1)
 print(f"[PASS] [{dev}] VM unit tests: passed={passed}, failed={failed}, errors={errors} (min={min_tests})")
 PYEOF
@@ -948,9 +955,9 @@ except subprocess.TimeoutExpired as exc:
         out += exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else exc.stdout
     if exc.stderr:
         out += "\n" + (exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else exc.stderr)
-    if "Error:" in out or "app crash" in out.lower() or "Exception" in out or "Out Of Memory" in out:
+    if "Error:" in out or "app crash" in out.lower() or "Exception" in out or "Out Of Memory" in out or "Failed invoking" in out or "Unable to connect" in out:
         print(out.strip(), file=sys.stderr)
-        print(f"[FAIL] [{device}] Runtime error/OOM detected during 4s simulator smoke", file=sys.stderr)
+        print(f"[FAIL] [{device}] Runtime error/connection failure/OOM detected during 4s simulator smoke", file=sys.stderr)
         sys.exit(1)
     print(f"[PASS] [{device}] Ran cleanly for 4s in Simulator (0 crashes, 0 exceptions, 0 OOM)")
 PYEOF

@@ -2,7 +2,7 @@
     <string id="AppName">VeloGlance</string>
     <string id="SettingsTitle">VeloGlance Settings</string>
     <string id="FtpTitle">Garmin FTP (Auto, Read-Only)</string>
-    <string id="PowerZonesTitle">Garmin Power Zones (Auto)</string>
+    <string id="PowerZonesTitle">Garmin Power Zones (Auto, Read-Only)</string>
     <string id="PowerModeTitle">Primary Power Window</string>
     <string id="PowerMode3s">3s Average</string>
     <string id="PowerMode1s">Instant (1s)</string>
@@ -39,9 +39,12 @@
     <string id="BotAltitude">Elevation</string>
     <string id="BotLapAscent">Lap Ascent</string>
     <string id="BotDescent">Total Descent</string>
-    <string id="BotVam">VAM (m/h)</string>
+    <string id="BotVam">VAM (Climb Rate)</string>
     <string id="BotDest">Dist to Dest</string>
-    <string id="CpTitle">Critical Power - CP (0 = FTP)</string>
+    <string id="CpTitle">Critical Power - CP (W, 0 = FTP)</string>
     <string id="CpAutoLabel">Auto (= FTP)</string>
     <string id="WPrimeTitle">W' Capacity (1000–50000 J)</string>
+    <string id="SourceGarmin">Garmin</string>
+    <string id="SourceDefault">Default</string>
+    <string id="SourceAuto">Auto</string>
 </strings>

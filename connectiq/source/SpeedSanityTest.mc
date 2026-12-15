@@ -286,9 +286,9 @@ module SpeedSanityTest {
         Storage.deleteValue("vg_test_ckpt");
 
         var peRestored = new PowerEngine(250, 3);
-        peRestored.restoreNpState(loaded.get("np4") as Double?, loaded.get("npc") as Number?, loaded.get("npv") as Number?, loaded.get("npt") as Number?);
+        peRestored.restoreNpState(loaded.get("np4") as Double?, loaded.get("npc") as Number?, loaded.get("npv") as Number?, loaded.get("npt") as Number?, null);
         var wpRestored = new WPrimeEngine(200, 10000);
-        wpRestored.restoreState(loaded.get("wb") as Float?, loaded.get("wt") as Number?);
+        wpRestored.restoreState(loaded.get("wb") as Float?, loaded.get("wt") as Number?, null, null);
         var lapRestored = new LapEngine();
         lapRestored.restoreState(
             loaded.get("lt") as Number?, loaded.get("ld") as Float?, loaded.get("la") as Number?,

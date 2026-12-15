@@ -62,8 +62,11 @@ class GradeEngine {
             reset();
             return;
         }
-        // Single-tick sensor null/NaN glitch: ignore frame without wiping the 25m buffer (long outages hit MAX_GAP_MS)
+        // Single-tick sensor null/NaN glitch: preserve buffer for <=5s, expire cleanly once outage exceeds MAX_GAP_MS
         if (altitudeM == null || distanceM == null || speedMps == null) {
+            if (timerMs != null && _lastTimerMs >= 0 && ((timerMs as Number) - _lastTimerMs) > MAX_GAP_MS) {
+                reset();
+            }
             return;
         }
         var alt = altitudeM as Float;
@@ -71,6 +74,9 @@ class GradeEngine {
         var spd = speedMps as Float;
         if (alt != alt || dist != dist || spd != spd ||
             alt < -500.0 || alt > 15000.0 || dist < 0.0 || dist > 10000000.0 || spd < 0.0 || spd > 50.0) {
+            if (timerMs != null && _lastTimerMs >= 0 && ((timerMs as Number) - _lastTimerMs) > MAX_GAP_MS) {
+                reset();
+            }
             return;
         }
 
@@ -164,7 +170,7 @@ class GradeEngine {
         }
     }
 
-    // 30-second sliding VAM (Vertical Ascent Meters/hour) using clean barometer altitude samples
+    // 30-second sliding VAM (Vertical Ascent Meters/hour): anchors nearest to 30,000ms once warmed up (>=25s)
     private function updateVam(alt as Float, tMs as Number) as Void {
         var curSec = tMs / 1000;
         if (curSec != _lastVamSec) {
@@ -176,19 +182,31 @@ class GradeEngine {
         }
         var bestDt = 0;
         var bestAlt = 0.0;
+        var bestErr = 999999;
+        var warmDt = 0;
+        var warmAlt = 0.0;
         for (var i = 0; i < _vamCnt; i += 1) {
             var dt = tMs - _vamTsBuf[i];
-            if (dt >= VAM_MIN_DT_MS && dt <= VAM_MAX_DT_MS && dt > bestDt) {
-                bestDt = dt;
-                bestAlt = _vamAltBuf[i];
+            if (dt >= 25000 && dt <= VAM_MAX_DT_MS) {
+                var err = (dt - 30000).abs();
+                if (err < bestErr) {
+                    bestErr = err;
+                    bestDt = dt;
+                    bestAlt = _vamAltBuf[i];
+                }
+            } else if (dt >= VAM_MIN_DT_MS && dt < 25000 && dt > warmDt) {
+                warmDt = dt;
+                warmAlt = _vamAltBuf[i];
             }
         }
-        if (bestDt >= VAM_MIN_DT_MS) {
-            var dAlt = alt - bestAlt;
+        var chosenDt = (bestDt > 0) ? bestDt : warmDt;
+        var chosenAlt = (bestDt > 0) ? bestAlt : warmAlt;
+        if (chosenDt >= VAM_MIN_DT_MS) {
+            var dAlt = alt - chosenAlt;
             if (dAlt <= 0.0) {
                 vamMph = 0;
             } else {
-                var v = Math.round((dAlt.toDouble() * 3600000.0d) / bestDt.toDouble()).toNumber();
+                var v = Math.round((dAlt.toDouble() * 3600000.0d) / chosenDt.toDouble()).toNumber();
                 vamMph = (v <= MAX_VALID_VAM) ? v : null;
             }
         } else {

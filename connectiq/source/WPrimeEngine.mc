@@ -93,10 +93,10 @@ class WPrimeEngine {
     }
 
     function exportState() as Array<Object?> {
-        return [_wBal, _lastTimerMs, _lastElapsedMs] as Array<Object?>;
+        return [_wBal, _lastTimerMs, _lastElapsedMs, _wPrimeMax, isLowReserve] as Array<Object?>;
     }
 
-    function restoreState(wBal as Float?, lastTimerMs as Number?) as Boolean {
+    function restoreState(wBal as Float?, lastTimerMs as Number?, savedMax as Float?, savedLow as Boolean?) as Boolean {
         if (!isEnabled || _wPrimeMax == null || wBal == null) {
             return false;
         }
@@ -106,6 +106,15 @@ class WPrimeEngine {
         }
         var wMax = _wPrimeMax as Float;
         var clamped = wb;
+        if (savedMax != null) {
+            var sm = savedMax as Float;
+            if (sm == sm && sm >= 1000.0 && sm <= 100000.0 && sm != wMax) {
+                var ratio = wb / sm;
+                if (ratio < 0.0) { ratio = 0.0; }
+                if (ratio > 1.0) { ratio = 1.0; }
+                clamped = wMax * ratio;
+            }
+        }
         if (clamped < 0.0) { clamped = 0.0; }
         if (clamped > wMax) { clamped = wMax; }
         _wBal = clamped;
@@ -113,6 +122,7 @@ class WPrimeEngine {
         if (lastTimerMs != null && lastTimerMs >= 0) {
             _lastTimerMs = lastTimerMs;
         }
+        isLowReserve = (savedLow != null) ? (savedLow as Boolean) : false;
         _wasPaused = true;
         syncOutputs();
         return true;
@@ -164,6 +174,19 @@ class WPrimeEngine {
             return;
         }
 
+        // Flush any remaining un-credited pause interval when resuming directly from a single-callback pause/sleep
+        if (_wasPaused && _lastPauseElapsedMs >= 0 && elapsedMs != null && (elapsedMs as Number) > _lastPauseElapsedMs) {
+            var tailPauseMs = (elapsedMs as Number) - _lastPauseElapsedMs;
+            if (timerMs != null && _lastTimerMs >= 0 && (timerMs as Number) > _lastTimerMs) {
+                var activeAdv = (timerMs as Number) - _lastTimerMs;
+                if (activeAdv < tailPauseMs) { tailPauseMs -= activeAdv; }
+                else { tailPauseMs = 0; }
+            }
+            if (tailPauseMs > 0 && tailPauseMs <= MAX_SANE_PAUSE_MS) {
+                var effTail = (tailPauseMs > MAX_PAUSE_STEP_MS) ? MAX_PAUSE_STEP_MS : tailPauseMs;
+                applyZeroWattRecovery(effTail);
+            }
+        }
         _lastPauseElapsedMs = -1;
         if (timerMs == null) {
             return;
@@ -177,23 +200,35 @@ class WPrimeEngine {
 
         var dtMs = timerMs - _lastTimerMs;
         if (dtMs == 0) {
-            return;
-        }
-        if (dtMs < 0) {
+            if (_wasPaused) {
+                _wasPaused = false;
+                dtMs = 1000;
+            } else {
+                return;
+            }
+        } else if (dtMs < 0) {
             if (timerMs == 0 || (-dtMs) > 10000) {
                 // Real time rollback (FIT seek / new activity): reset W' balance cleanly
                 reset();
                 _lastTimerMs = timerMs;
+                return;
             }
-            // Minor <= 10s Auto Pause snap-back: preserve W' balance and wait for timer to catch up
-            return;
-        }
-        _lastTimerMs = timerMs;
-        if (_wasPaused) {
-            // Include the first post-pause active second (capped at 1s) so hard green-light sprints are never skipped
-            _wasPaused = false;
-            if (dtMs > 1000) {
+            if (_wasPaused) {
+                // Auto Pause timer snap-back on green-light restart: rebase _lastTimerMs & integrate live sprint watts (1s cap)
+                _lastTimerMs = timerMs;
+                _wasPaused = false;
                 dtMs = 1000;
+            } else {
+                return;
+            }
+        } else {
+            _lastTimerMs = timerMs;
+            if (_wasPaused) {
+                // Include the first post-pause active second (capped at 1s) so hard green-light sprints are never skipped
+                _wasPaused = false;
+                if (dtMs > 1000) {
+                    dtMs = 1000;
+                }
             }
         }
 

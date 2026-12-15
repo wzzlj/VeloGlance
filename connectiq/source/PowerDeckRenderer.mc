@@ -26,7 +26,8 @@ module PowerDeckRenderer {
     ) as Number {
         var activeSlot = (activeZone >= 1) ? ((activeZone >= 6) ? 5 : (activeZone - 1)) : -1;
         var totalSec = 0;
-        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+        var i = 0;
+        for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             var sec = (i < zoneSec.size() && zoneSec[i] > 0) ? zoneSec[i] : 0;
             if (i == activeSlot && sec == 0) {
                 sec = 1;
@@ -43,7 +44,7 @@ module PowerDeckRenderer {
         var minActive = (totalW >= 120) ? (((totalW * 12) + 110) / 220) : 8;
         var minInactive = (totalW >= 120) ? (((totalW * 3) + 110) / 220) : 2;
         var baseSum = 0;
-        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+        for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             if (_barEff[i] > 0) {
                 var minW = (i == activeSlot) ? minActive : minInactive;
                 outWidths[i] = minW;
@@ -53,7 +54,7 @@ module PowerDeckRenderer {
 
         if (baseSum > totalW) {
             var excess = baseSum - totalW;
-            for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES && excess > 0; i += 1) {
+            for (i = 0; i < LayoutMetrics.P2_BAR_ZONES && excess > 0; i += 1) {
                 if (outWidths[i] > 1) {
                     var cut = (outWidths[i] - 1 < excess) ? (outWidths[i] - 1) : excess;
                     outWidths[i] -= cut;
@@ -65,7 +66,7 @@ module PowerDeckRenderer {
 
         var remain = totalW - baseSum;
         var assigned = 0;
-        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+        for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             if (_barEff[i] > 0) {
                 var num = _barEff[i].toLong() * remain.toLong();
                 var add = (num / totalSec.toLong()).toNumber();
@@ -79,7 +80,7 @@ module PowerDeckRenderer {
         while (leftover > 0) {
             var bestIdx = -1;
             var bestRem = -1;
-            for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+            for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
                 if (_barEff[i] > 0 && _barRems[i] > bestRem) {
                     bestRem = _barRems[i];
                     bestIdx = i;
@@ -184,7 +185,40 @@ module PowerDeckRenderer {
         }
     }
 
-    // 3a. Zwift 6-zone time-stacked bar + italic hero power + baseline-grounded Z-pill & "<win> W"
+    // Flat top-level entrypoints invoked directly from VeloGlanceView.onUpdate() so drawZoneTimeBar
+    // never shares a stack frame with drawHero() or drawCompactLayout() (-31..-35 VM stack slots).
+    function drawFullZoneBar(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        track as Number,
+        zoneColors as Array<Number>,
+        isNight as Boolean
+    ) as Void {
+        drawZoneTimeBar(
+            dc, session.zoneSec, session.powerZone,
+            rm.p2BarX, rm.p2Y, rm.p2BarW, rm.p2BarH, rm.p2BarActiveH, rm.p2BarR,
+            track, zoneColors, isNight
+        );
+    }
+
+    function drawCompactZoneBar(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        track as Number,
+        zoneColors as Array<Number>,
+        isNight as Boolean
+    ) as Void {
+        var margin = (rm.canvasW >= (rm.hPower * 2)) ? rm.sx(8) : rm.sx(4);
+        drawZoneTimeBar(
+            dc, session.zoneSec, session.powerZone,
+            margin, rm.sx(9), rm.canvasW - (margin * 2), rm.p2BarH, rm.p2BarActiveH, rm.p2BarR,
+            track, zoneColors, isNight
+        );
+    }
+
+    // 3a. Italic hero power + baseline-grounded Z-pill & "<win> W" (zone bar rendered flatly prior in onUpdate)
     function drawHero(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -196,21 +230,6 @@ module PowerDeckRenderer {
         isNight as Boolean
     ) as Void {
         var curZ = session.powerZone;
-        drawZoneTimeBar(
-            dc,
-            session.zoneSec,
-            curZ,
-            rm.p2BarX,
-            rm.p2Y,
-            rm.p2BarW,
-            rm.p2BarH,
-            rm.p2BarActiveH,
-            rm.p2BarR,
-            track,
-            zoneColors,
-            isNight
-        );
-
         var pStr = (session.powerVal != null) ? (session.powerVal as Number).format("%d") : "--";
         var hasZone = (curZ >= 1 && curZ <= LayoutMetrics.POWER_ZONE_COUNT);
         var powerCol = hasZone ? zoneColors[curZ - 1] : fg;
@@ -242,8 +261,8 @@ module PowerDeckRenderer {
             if (anchorStartX < edgePad) { anchorStartX = edgePad; }
         }
         var pRightX = anchorStartX + anchorW;
-        var pW = dc.getTextWidthInPixels(pStr, pFont);
-        if (pW > (pRightX - edgePad)) {
+        // Skip per-frame text width measurement for <=3-digit tabular power (guaranteed <= wPower3Anchor)
+        if (pStr.length() >= 4 && dc.getTextWidthInPixels(pStr, pFont) > (pRightX - edgePad)) {
             pFont = rm.fSpeed;
             pFontH = rm.hSpeed;
         }
@@ -328,10 +347,12 @@ module PowerDeckRenderer {
             out[0] = "IF";
             out[1] = rm.wIfMicro;
             out[2] = (session.intensityFactor != null) ? (session.intensityFactor as Float).format("%.2f") : "--";
+            out[6] = session.npStale;
         } else if (mode == TelemetrySession.PSUB_TSS) {
             out[0] = "TSS";
             out[1] = rm.wTssMicro;
             out[2] = (session.tssVal != null) ? (session.tssVal as Number).format("%d") : "--";
+            out[6] = session.npStale;
         } else if (mode == TelemetrySession.PSUB_CAL) {
             if (session.caloriesVal != null) {
                 out[2] = (session.caloriesVal as Number).format("%d");

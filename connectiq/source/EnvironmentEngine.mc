@@ -1,20 +1,22 @@
-// [INPUT]: 依赖 Toybox.Lang、Toybox.Math 与 Toybox.Weather 提供气象缓存、三角角度转换与数值清洗
-// [OUTPUT]: 导出 EnvironmentEngine 类，提供 60s 节流天气/风向/风速读取、蒲福风级与公英制风速换算、无风 0 级判定，以及 IF/TSS/电变纯函数计算
+// [INPUT]: 依赖 Toybox.Lang、Toybox.Math、Toybox.Time 与 Toybox.Weather 提供气象缓存、观测时效校验、三角角度转换与数值清洗
+// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS 纯函数
 // [POS]: connectiq/source 的环境气象与派生指标辅助引擎，由 TelemetrySession 持有，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Time;
 import Toybox.Weather;
 
-// EnvironmentEngine: Throttled 60s Toybox.Weather cache + relative headwind/tailwind/crosswind solver,
-// plus pure stateless helpers for IF, TSS, and electronic shifting gear sanitization.
+// EnvironmentEngine: Wraparound-safe 60s Toybox.Weather cache (2h observation freshness guard) + relative
+// headwind/tailwind/crosswind solver, plus zero-allocation helpers for IF, TSS, and electronic shifting gears.
 class EnvironmentEngine {
     public static const WIND_HEAD = 0;
     public static const WIND_TAIL = 1;
     public static const WIND_CROSS = 2;
 
     private const WEATHER_POLL_MS = 60000;
+    public static const WEATHER_MAX_AGE_SEC = 7200; // Expire stale BLE phone weather cache older than 2 hours
 
     public var tempC as Float? = null;
     public var windBearingDeg as Number? = null;
@@ -26,40 +28,65 @@ class EnvironmentEngine {
     public var windType as Number = WIND_CROSS;
     public var windIsRelative as Boolean = false;
 
-    private var _lastPollMs as Number = -1;
+    private var _hasPolled as Boolean = false;
+    private var _lastPollMs as Number = 0;
 
     function reset() as Void {
+        clearWeather();
+        _hasPolled = false;
         relWindDeg = null;
         windArrowDeg = null;
         windType = WIND_CROSS;
         windIsRelative = false;
     }
 
-    // Polls Toybox.Weather at most once per 60s when Weather sub-slot is active; updates relative wind arrow at 1 Hz.
+    private function clearWeather() as Void {
+        tempC = null;
+        windBearingDeg = null;
+        windSpeedMps = null;
+        windBeaufort = null;
+        windIsCalm = false;
+    }
+
+    // Polls Toybox.Weather at most once per 60s (immune to signed 32-bit getTimer() wraparound after 24.85 days).
     function update(headingRad as Float?, nowMs as Number, enabled as Boolean) as Void {
         if (!enabled) {
             return;
         }
-        if (_lastPollMs < 0 || nowMs < _lastPollMs || (nowMs - _lastPollMs) >= WEATHER_POLL_MS) {
+        var dt = nowMs - _lastPollMs;
+        if (!_hasPolled || dt < 0 || dt >= WEATHER_POLL_MS) {
+            _hasPolled = true;
             _lastPollMs = nowMs;
             pollWeather();
         }
         refreshWindVector(headingRad);
     }
 
+    static function isObservationFresh(obsSec as Number?, nowSec as Number) as Boolean {
+        if (obsSec == null) {
+            return true;
+        }
+        var age = nowSec - (obsSec as Number);
+        return (age >= -600 && age <= WEATHER_MAX_AGE_SEC);
+    }
+
     private function pollWeather() as Void {
         if (!(Toybox has :Weather)) {
+            clearWeather();
             return;
         }
         try {
             var cond = Weather.getCurrentConditions();
             if (cond == null) {
-                tempC = null;
-                windBearingDeg = null;
-                windSpeedMps = null;
-                windBeaufort = null;
-                windIsCalm = false;
+                clearWeather();
                 return;
+            }
+            if ((cond has :observationTime) && cond.observationTime != null) {
+                var obsSec = (cond.observationTime as Time.Moment).value();
+                if (!isObservationFresh(obsSec, Time.now().value())) {
+                    clearWeather();
+                    return;
+                }
             }
             var rawT = cond.temperature;
             if (rawT != null) {
@@ -86,7 +113,8 @@ class EnvironmentEngine {
             windBeaufort = toBeaufortScale(windSpeedMps);
             windIsCalm = (windSpeedMps != null && (windSpeedMps as Float) < 0.3);
         } catch (e) {
-            // Never disrupt telemetry if Weather cache is unavailable
+            // Clear stale weather cache on error so expired readings never masquerade as live
+            clearWeather();
         }
     }
 
@@ -101,7 +129,7 @@ class EnvironmentEngine {
         var wb = windBearingDeg as Number;
         if (headingRad != null) {
             var hr = headingRad as Float;
-            if (hr == hr) {
+            if (hr == hr && hr >= -6.3 && hr <= 6.3) {
                 var rel = computeRelativeWindDeg(wb, hr);
                 relWindDeg = rel;
                 windType = classifyWindType(rel);
@@ -179,19 +207,31 @@ class EnvironmentEngine {
         return Math.round(tss).toNumber();
     }
 
-    static function sanitizeGear(idx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Array<Number?> {
+    // Zero-allocation scalar gear sanitizers (avoids 2 heap Array allocations per second in 1 Hz compute)
+    static function sanitizeGearIdx(idx as Number?, capMax as Number) as Number? {
+        if (idx == null || (idx as Number) < 1 || (idx as Number) > capMax) {
+            return null;
+        }
+        return idx as Number;
+    }
+
+    static function sanitizeGearMax(cIdx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Number? {
         var cMax = (maxVal != null && (maxVal as Number) >= minMax && (maxVal as Number) <= capMax)
             ? (maxVal as Number)
             : null;
-        if (idx == null || (idx as Number) < 1 || (idx as Number) > capMax) {
-            return [null, cMax] as Array<Number?>;
+        if (cIdx == null) {
+            return cMax;
         }
-        var cIdx = idx as Number;
+        var ci = cIdx as Number;
         if (cMax == null) {
-            cMax = (cIdx > fallbackMax) ? cIdx : fallbackMax;
-        } else if (cIdx > (cMax as Number)) {
-            cMax = cIdx;
+            return (ci > fallbackMax) ? ci : fallbackMax;
         }
+        return (ci > (cMax as Number)) ? ci : cMax;
+    }
+
+    static function sanitizeGear(idx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Array<Number?> {
+        var cIdx = sanitizeGearIdx(idx, capMax);
+        var cMax = sanitizeGearMax(cIdx, maxVal, minMax, capMax, fallbackMax);
         return [cIdx, cMax] as Array<Number?>;
     }
 }

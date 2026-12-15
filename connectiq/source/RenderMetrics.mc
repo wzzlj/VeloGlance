@@ -27,6 +27,10 @@ class RenderMetrics {
     public var metricsCached as Boolean = false;
     public var unitsMeasured as Boolean = false;
     public var isCompact as Boolean = false;
+    public var compactHasBar as Boolean = true;
+    private var _hasSettingsPoll as Boolean = false;
+    private var _lastSettingsPollMs as Number = 0;
+    private const SETTINGS_POLL_MS = 15000;
     public var canvasW as Number = LayoutMetrics.CANVAS_W;
     public var canvasH as Number = LayoutMetrics.CANVAS_H;
     public var centerX as Number = LayoutMetrics.CENTER_X;
@@ -65,7 +69,7 @@ class RenderMetrics {
     public var hPower as Number = 70;
     public var hPower4 as Number = 52;
     public var hSpeed as Number = 46;
-    public var hBio as Number = 38;
+    public var hBio as Number = 33;
     public var hGrade as Number = 27;
     public var hZoneBadge as Number = 20;
     public var bZoneBadge as Number = 19; // barlow_zone.fnt: lineHeight=20, base=19
@@ -92,6 +96,7 @@ class RenderMetrics {
     public var wKcalMicro as Number = 26;
     public var wSlashMicro as Number = 7;
     public var wSlashSub as Number = 8;
+    public var wSlashBio as Number = 15;
     public var wPctLbl as Number = 10;
     public var wWattLbl as Number = 12;
     public var wDistUnit as Number = 19;
@@ -99,8 +104,6 @@ class RenderMetrics {
     public var wVamUnit as Number = 26;
     public var wTempUnit as Number = 15;
     public var wSpdCompactUnit as Number = 27;
-    public var wDegSub as Number = 6;
-    public var wDegLbl as Number = 5;
 
     // Cached power window unit string ("3s W" / "10s W" / "30s W") & measured width
     private var _cachedWinLabel as String = "";
@@ -110,7 +113,7 @@ class RenderMetrics {
 
     function initialize() {
         initFonts();
-        refreshDeviceSettings();
+        refreshDeviceSettings(true);
     }
 
     // Optical spacing cushion for zero-clip 7.5-deg italic BMFonts (xoffset + width <= xadvance)
@@ -150,7 +153,16 @@ class RenderMetrics {
         fMicro8    = WatchUi.loadResource(Rez.Fonts.FontMicro8) as WatchUi.FontResource;
     }
 
-    function refreshDeviceSettings() as Void {
+    function refreshDeviceSettings(force as Boolean) as Void {
+        var nowMs = System.getTimer();
+        if (!force && _hasSettingsPoll) {
+            var dt = nowMs - _lastSettingsPollMs;
+            if (dt >= 0 && dt < SETTINGS_POLL_MS) {
+                return;
+            }
+        }
+        _hasSettingsPoll = true;
+        _lastSettingsPollMs = nowMs;
         var ds = System.getDeviceSettings();
         is24Hour = ds.is24Hour;
         var newStatDist = (ds.distanceUnits == System.UNIT_STATUTE);
@@ -183,7 +195,7 @@ class RenderMetrics {
     function cacheMetrics(dc as Graphics.Dc) as Void {
         canvasW = dc.getWidth();
         canvasH = dc.getHeight();
-        refreshDeviceSettings();
+        refreshDeviceSettings(true);
         _winUnitReady = false;
 
         hPower     = dc.getFontHeight(fPower);
@@ -224,10 +236,9 @@ class RenderMetrics {
         wKcalMicro    = dc.getTextWidthInPixels("kcal", fLbl);
         wSlashMicro   = dc.getTextWidthInPixels("/", fLbl);
         wSlashSub     = dc.getTextWidthInPixels("/", fSubVal);
+        wSlashBio     = dc.getTextWidthInPixels("/", fBio);
         wPctLbl       = dc.getTextWidthInPixels("%", fLbl);
         wWattLbl      = dc.getTextWidthInPixels("W", fLbl);
-        wDegSub       = dc.getTextWidthInPixels("°", fSubVal);
-        wDegLbl       = dc.getTextWidthInPixels("°", fLbl);
         syncUnitWidths(dc);
         applyCanvasLayout(canvasW, canvasH);
         metricsCached = true;
@@ -290,9 +301,13 @@ class RenderMetrics {
         var hrInkTop = corridorTop + ((bottomInkTop - corridorTop - hrInkH) / 2);
         hrY = hrInkTop - 1;
 
-        var minFullH = topBarH + speedBarH + hSpeed + bSubVal + p2BarH + hPower + bSubVal + hrInkH + bSubVal + sx(48);
+        // Derive minFullH strictly from actual non-overlapping band + Z5 pill + sparkline bounds so
+        // ClimbPro drawers / turn banners cleanly fall back to compact mode instead of colliding 17..34px.
+        var minSafeCorridor = hrInkH + sx(28);
+        var minFullH = bodyTop + baseG1 + hSpeed + baseG2 + bSubVal + baseG3 + p2BarH + baseG4 + hPower + baseG5 + bSubVal + baseG6 + 1 + minSafeCorridor + bSubVal + marginY;
         var minFullW = (hPower * 26) / 10;
         isCompact = (canvasH < minFullH || canvasW < minFullW);
+        compactHasBar = (canvasH >= (sx(9) + p2BarActiveH + hLbl + sx(8)));
     }
 
     // Lazily updates cached "<winLabel> W" string and pixel width only when window setting changes
