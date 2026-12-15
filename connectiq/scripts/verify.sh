@@ -231,8 +231,8 @@ if settings_xml in parsed_xml:
     if list_entries.get("sparklineMode") != ["0", "1"]:
         fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
     for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
-        if list_entries.get(pk) != [str(i) for i in range(10)]:
-            fail(f"settings.xml: {pk} must expose unified 10 entries 0..9, got {list_entries.get(pk)}")
+        if list_entries.get(pk) != ["0", "10", "1", "2", "3", "4", "5", "6", "7", "8", "9"]:
+            fail(f"settings.xml: {pk} must expose unified 11 entries [0,10,1..9], got {list_entries.get(pk)}")
     for bk in ("bottomMid", "bottomRight"):
         if list_entries.get(bk) != [str(i) for i in range(6)]:
             fail(f"settings.xml: {bk} must expose unified 6 entries 0..5, got {list_entries.get(bk)}")

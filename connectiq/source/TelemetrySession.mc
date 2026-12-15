@@ -30,7 +30,8 @@ class TelemetrySession {
     public static const SPARK_HR = 0;
     public static const SPARK_POWER = 1;
 
-    // Unified 10-option Power Sub-Row pool shared across Left / Mid / Right slots
+    // Unified 11-option Power Sub-Row pool shared across Left / Mid / Right slots
+    // PSUB_AP uses value 10 for backwards compatibility with persisted 0..9 properties while displayed right after NP.
     public static const PSUB_NP = 0;
     public static const PSUB_LP = 1;
     public static const PSUB_WPRIME = 2;
@@ -41,6 +42,7 @@ class TelemetrySession {
     public static const PSUB_IF = 7;
     public static const PSUB_TSS = 8;
     public static const PSUB_CAL = 9;
+    public static const PSUB_AP = 10;
 
     // Unified 6-option Bottom Bar pool shared across Mid / Right slots
     public static const BOT_ASCENT = 0;
@@ -88,6 +90,7 @@ class TelemetrySession {
     public var bottomRight as Number = BOT_ALTITUDE;
     public var npVal as Number? = null;
     public var npStale as Boolean = false;
+    public var avgPowerVal as Number? = null;
     public var lapAvgPower as Number? = null;
     public var wPrimeEnabled as Boolean = false;
     public var wPrimePct as Number? = null;
@@ -305,9 +308,9 @@ class TelemetrySession {
 
         speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_MAX);
         gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WIND_SPEED);
-        powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_CAL);
-        powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_CAL);
-        powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_CAL);
+        powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_AP);
+        powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_AP);
+        powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_AP);
         sparklineMode = resolveBoundedProp("sparklineMode", SPARK_HR, SPARK_HR, SPARK_POWER);
         bottomMid = resolveBoundedProp("bottomMid", BOT_ASCENT, BOT_ASCENT, BOT_DEST);
         bottomRight = resolveBoundedProp("bottomRight", BOT_ALTITUDE, BOT_ASCENT, BOT_DEST);
@@ -479,7 +482,7 @@ class TelemetrySession {
         speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
         distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
-        intensityFactor = null; tssVal = null; maxPowerVal = null; caloriesVal = null;
+        intensityFactor = null; tssVal = null; avgPowerVal = null; maxPowerVal = null; caloriesVal = null;
         _maxPowerHighWater = 0; _maxSpeedHighWaterMps = 0.0;
         syncEngineOutputs();
     }
@@ -607,6 +610,12 @@ class TelemetrySession {
         frontGearMax = fGear[1];
         rearGearIdx = rGear[0];
         rearGearMax = rGear[1];
+
+        // Ride Average Power (Garmin native Activity.Info.averagePower, respects device zero-averaging preference)
+        var rawAvgP = (info has :averagePower) ? info.averagePower : null;
+        avgPowerVal = (rawAvgP != null && (rawAvgP as Number) >= 0 && (rawAvgP as Number) <= MAX_VALID_POWER)
+            ? (rawAvgP as Number)
+            : null;
 
         // Ride Max Power (native Activity.Info.maxPower + recording high-water guard) & Calories
         var rawMaxP = (info has :maxPower) ? info.maxPower : null;

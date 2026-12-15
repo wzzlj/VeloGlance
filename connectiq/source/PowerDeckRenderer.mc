@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang、TelemetrySession、RenderMetrics 响应式度量与 LayoutMetrics 调色板常量
-// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与三槽统一 10 项 drawSubRow），严控 DataField VM 栈深度
+// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与三槽统一 11 项 drawSubRow），严控 DataField VM 栈深度
 // [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度，并向 TelemetryBands 提供堆叠条绘制
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -273,7 +273,7 @@ module PowerDeckRenderer {
         dc.drawText(rightColCx, unitY, rm.fLbl, rm.winUnitStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // Resolves any of the 10 unified Power Sub-Row metrics into a pre-allocated scratch descriptor (0 heap allocs)
+    // Resolves any of the 11 unified Power Sub-Row metrics into a pre-allocated scratch descriptor (0 heap allocs)
     function fillSubSlot(
         mode as Number,
         session as TelemetrySession,
@@ -288,7 +288,11 @@ module PowerDeckRenderer {
         out[5] = false;
         out[6] = false;
 
-        if (mode == TelemetrySession.PSUB_LP) {
+        if (mode == TelemetrySession.PSUB_AP) {
+            out[0] = "AP";
+            out[1] = rm.wApMicro;
+            out[2] = (session.avgPowerVal != null) ? (session.avgPowerVal as Number).format("%d") : "--";
+        } else if (mode == TelemetrySession.PSUB_LP) {
             out[0] = "LP";
             out[1] = rm.wLpMicro;
             out[2] = (session.lapAvgPower != null) ? (session.lapAvgPower as Number).format("%d") : "--";

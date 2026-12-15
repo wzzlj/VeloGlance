@@ -82,6 +82,7 @@ class RenderMetrics {
     public var wLpMicro as Number = 17;
     public var wAvgMicro as Number = 27;
     public var wNpMicro as Number = 19;
+    public var wApMicro as Number = 18;
     public var w30sMicro as Number = 23;
     public var wWPrimeMicro as Number = 17;
     public var wGearMicro as Number = 9;
@@ -213,6 +214,7 @@ class RenderMetrics {
         wLpMicro      = dc.getTextWidthInPixels("LP", fLbl);
         wAvgMicro     = dc.getTextWidthInPixels("AVG", fLbl);
         wNpMicro      = dc.getTextWidthInPixels("NP", fLbl);
+        wApMicro      = dc.getTextWidthInPixels("AP", fLbl);
         w30sMicro     = dc.getTextWidthInPixels("30s", fLbl);
         wWPrimeMicro  = dc.getTextWidthInPixels("W'", fLbl);
         wGearMicro    = dc.getTextWidthInPixels("G", fLbl);

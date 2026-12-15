@@ -47,6 +47,7 @@
         <setting propertyKey="@Properties.powerSubLeft" title="@Strings.PowerSubLeftTitle">
             <settingConfig type="list">
                 <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="10">@Strings.PSubAp</listEntry>
                 <listEntry value="1">@Strings.PSubLp</listEntry>
                 <listEntry value="2">@Strings.PSubWPrime</listEntry>
                 <listEntry value="3">@Strings.PSub30s</listEntry>
@@ -61,6 +62,7 @@
         <setting propertyKey="@Properties.powerSubMid" title="@Strings.PowerSubMidTitle">
             <settingConfig type="list">
                 <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="10">@Strings.PSubAp</listEntry>
                 <listEntry value="1">@Strings.PSubLp</listEntry>
                 <listEntry value="2">@Strings.PSubWPrime</listEntry>
                 <listEntry value="3">@Strings.PSub30s</listEntry>
@@ -75,6 +77,7 @@
         <setting propertyKey="@Properties.powerSubRight" title="@Strings.PowerSubRightTitle">
             <settingConfig type="list">
                 <listEntry value="0">@Strings.PSubNp</listEntry>
+                <listEntry value="10">@Strings.PSubAp</listEntry>
                 <listEntry value="1">@Strings.PSubLp</listEntry>
                 <listEntry value="2">@Strings.PSubWPrime</listEntry>
                 <listEntry value="3">@Strings.PSub30s</listEntry>

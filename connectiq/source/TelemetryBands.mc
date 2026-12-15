@@ -207,6 +207,8 @@ module TelemetryBands {
                 slot3Str = (session.caloriesVal as Number).format("%d") + "kcal";
             } else if (s3 == TelemetrySession.PSUB_NP && session.npVal != null) {
                 slot3Str = "NP" + (session.npVal as Number).format("%d");
+            } else if (s3 == TelemetrySession.PSUB_AP && session.avgPowerVal != null) {
+                slot3Str = "AP" + (session.avgPowerVal as Number).format("%d");
             } else if (s3 == TelemetrySession.PSUB_LP && session.lapAvgPower != null) {
                 slot3Str = "LP" + (session.lapAvgPower as Number).format("%d");
             } else if (s3 == TelemetrySession.PSUB_30S && session.power30s != null) {

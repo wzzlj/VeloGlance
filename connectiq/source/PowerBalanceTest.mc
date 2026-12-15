@@ -87,9 +87,9 @@ module PowerBalanceTest {
         var origWin = TelemetrySession.resolvePowerWindowProp();
         var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 1);
         var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
-        var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 9);
-        var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 9);
-        var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 9);
+        var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 10);
+        var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 10);
+        var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 10);
         var origSpark = TelemetrySession.resolveBoundedProp("sparklineMode", 0, 0, 1);
         var origBM = TelemetrySession.resolveBoundedProp("bottomMid", 0, 0, 5);
         var origBR = TelemetrySession.resolveBoundedProp("bottomRight", 1, 0, 5);
@@ -159,16 +159,22 @@ module PowerBalanceTest {
             }
         }
 
-        // 4. On-device Menu2 full cycles (4-win, 10-Power, 6-Bottom, 4-Grade, 2-Spark, 2-Speed) & non-empty labels
+        // 4. On-device Menu2 full cycles (4-win, 11-Power w/ AP right after NP, 6-Bottom, 4-Grade, 2-Spark, 2-Speed)
+        if (ok) {
+            if (VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_NP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_AP ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_AP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_LP) {
+                ok = false; err = "Expected PSUB_AP ordered directly after PSUB_NP";
+            }
+        }
         if (ok) {
             var curP = TelemetrySession.PSUB_NP;
-            for (var k = 0; k < 10; k += 1) {
+            for (var k = 0; k < 11; k += 1) {
                 if (VeloGlanceSettingsMenu.formatPowerSubLabel(curP).length() == 0) {
                     ok = false; err = "Empty power sub label for " + curP; break;
                 }
                 curP = VeloGlanceSettingsMenu.nextInCycle(curP, VeloGlanceSettingsMenu.PSUB_CHOICES);
             }
-            if (ok && curP != TelemetrySession.PSUB_NP) { ok = false; err = "10-step PSUB_CHOICES did not wrap"; }
+            if (ok && curP != TelemetrySession.PSUB_NP) { ok = false; err = "11-step PSUB_CHOICES did not wrap"; }
         }
         if (ok) {
             var curB = TelemetrySession.BOT_ASCENT;

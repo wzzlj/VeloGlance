@@ -20,6 +20,7 @@
     <string id="PowerSubMidTitle">Power Sub-Row · Mid</string>
     <string id="PowerSubRightTitle">Power Sub-Row · Right</string>
     <string id="PSubNp">Normalized Power (NP)</string>
+    <string id="PSubAp">Average Power (AP)</string>
     <string id="PSubLp">Lap Power (LP)</string>
     <string id="PSubWPrime">W' Balance (W')</string>
     <string id="PSub30s">30s Power (30s)</string>

@@ -20,6 +20,7 @@
     <string id="PowerSubMidTitle">功率副行·中</string>
     <string id="PowerSubRightTitle">功率副行·右</string>
     <string id="PSubNp">標準化功率（NP）</string>
+    <string id="PSubAp">平均功率（AP）</string>
     <string id="PSubLp">圈均功率（LP）</string>
     <string id="PSubWPrime">W' 無氧儲備</string>
     <string id="PSub30s">30 秒功率（30s）</string>

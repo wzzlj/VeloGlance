@@ -28,6 +28,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     ];
     static const PSUB_CHOICES = [
         TelemetrySession.PSUB_NP,
+        TelemetrySession.PSUB_AP,
         TelemetrySession.PSUB_LP,
         TelemetrySession.PSUB_WPRIME,
         TelemetrySession.PSUB_30S,
@@ -94,22 +95,22 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 6-8. Power Sub-Row Left / Mid / Right (unified 10-option pool)
-        var pLeft = TelemetrySession.resolveBoundedProp("powerSubLeft", TelemetrySession.PSUB_NP, 0, 9);
+        // 6-8. Power Sub-Row Left / Mid / Right (unified 11-option pool)
+        var pLeft = TelemetrySession.resolveBoundedProp("powerSubLeft", TelemetrySession.PSUB_NP, 0, 10);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubLeftTitle) as String,
             formatPowerSubLabel(pLeft),
             :powerSubLeft,
             null
         ));
-        var pMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 9);
+        var pMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 10);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubMidTitle) as String,
             formatPowerSubLabel(pMid),
             :powerSubMid,
             null
         ));
-        var pRight = TelemetrySession.resolveBoundedProp("powerSubRight", TelemetrySession.PSUB_WPRIME, 0, 9);
+        var pRight = TelemetrySession.resolveBoundedProp("powerSubRight", TelemetrySession.PSUB_WPRIME, 0, 10);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubRightTitle) as String,
             formatPowerSubLabel(pRight),
@@ -239,6 +240,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     }
 
     static function formatPowerSubLabel(mode as Number) as String {
+        if (mode == TelemetrySession.PSUB_AP)     { return WatchUi.loadResource(Rez.Strings.PSubAp) as String; }
         if (mode == TelemetrySession.PSUB_LP)     { return WatchUi.loadResource(Rez.Strings.PSubLp) as String; }
         if (mode == TelemetrySession.PSUB_WPRIME) { return WatchUi.loadResource(Rez.Strings.PSubWPrime) as String; }
         if (mode == TelemetrySession.PSUB_30S)    { return WatchUi.loadResource(Rez.Strings.PSub30s) as String; }
@@ -328,7 +330,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     private function cyclePowerSub(item as WatchUi.MenuItem, key as String, defVal as Number) as Void {
-        var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 9);
+        var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 10);
         var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.PSUB_CHOICES);
         writeProp(key, nxt);
         item.setSubLabel(VeloGlanceSettingsMenu.formatPowerSubLabel(nxt));
