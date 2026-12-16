@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.System、Toybox.WatchUi、Rez.Fonts 与 LayoutMetrics 基准网格常量
 // [OUTPUT]: 导出 RenderMetrics 类，管理 9 套 7.5° 斜体 BMFont、4 档 Edge 分辨率自适应锚点（246x322 逐像素恒等）、公/英制单位缓存与斜体悬伸补偿
-// [POS]: connectiq/source 的字体、单位与响应式几何缓存层，由 VeloGlanceView 持有并传入 VectorIcons、PowerDeckRenderer 与 TelemetryBands
+// [POS]: connectiq/source 的字体、单位与响应式几何缓存层，由 VeloGlanceView 持有并传入 VectorIcons、PowerDeckRenderer、SparklineRenderer、BottomBarRenderer 与 TelemetryBands
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -62,7 +62,7 @@ class RenderMetrics {
     public var powerY as Number = 127;
     public var powerSubY as Number = 203;
     public var dividerY as Number = 230;
-    public var hrY as Number = 245;
+    public var hrY as Number = 248;
     public var bottomY as Number = 297;
 
     // Cached font heights & baselines matching actual BMFont common headers

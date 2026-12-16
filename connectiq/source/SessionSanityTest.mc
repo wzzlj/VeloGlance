@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Application.Storage/Lang/Math/Test 与 LapEngine、GradeEngine、PowerEngine、WPrimeEngine、TelemetrySession、LayoutMetrics、RenderMetrics、PowerDeckRenderer
-// [OUTPUT]: 导出 SessionSanityTest 模块，提供 20 项会话编排、Zwift 堆叠条、E3 心率环缓、Edge 540 像素恒等与 4 档多机型响应式布局回归测试
-// [POS]: connectiq/source 的会话与边界回归测试集，与 SpeedSanityTest 共同构成自动化质量门禁
+// [OUTPUT]: 导出 SessionSanityTest 模块，提供 19 项会话编排、Zwift 堆叠条、E3 心率环缓、4 档多机型响应式布局与 420x60 紧凑边界回归测试
+// [POS]: connectiq/source 的会话与边界回归测试集，与 SpeedSanityTest、PowerBalanceTest 共同构成自动化质量门禁
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Application.Storage;
@@ -394,17 +394,18 @@ module SessionSanityTest {
             logger.error("Expected markLapPending() to clear lap metrics immediately");
             return false;
         }
-        // First synchronized frame after async onTimerLap(): locks baseline at t=21s, dist=210m
+        // First synchronized frame after async onTimerLap(): preserves exact t=20s anchor (0-lag lapTimeSec=1) & 36km/h without phase spike
         lap.update(21000, 210.0, 10.0, 10.0, 220, 220, 11, true);
-        if (lap.lapTimeSec != 0 || lap.lapAvgSpeedKmh != null) {
-            logger.error("Expected atomic anchor frame to stay at lapTimeSec=0 & lapAvgSpeedKmh=null");
+        if (lap.lapTimeSec != 1 || lap.lapAvgPower != 220 ||
+            lap.lapAvgSpeedKmh == null || ((lap.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2) {
+            logger.error("Expected atomic anchor frame to keep 0-lag lapTimeSec=1, 220W & ~36km/h, got t=" + lap.lapTimeSec + " spd=" + lap.lapAvgSpeedKmh);
             return false;
         }
-        // Next 1s frame: exact 10m / 1s -> 36.0 km/h (zero 144/58 km/h phase-skew spike)
+        // Next 1s frame: exact 10m / 1s -> 36.0 km/h & 225W avg (zero 144/58 km/h phase-skew spike)
         lap.update(22000, 220.0, 10.0, 10.0, 230, 220, 12, true);
-        if (lap.lapTimeSec != 1 || lap.lapAscentM != 1 ||
+        if (lap.lapTimeSec != 2 || lap.lapAscentM != 1 || lap.lapAvgPower != 225 ||
             lap.lapAvgSpeedKmh == null || ((lap.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2) {
-            logger.error("Expected atomic post-lap tick to report ~36.0 km/h, got: " + lap.lapAvgSpeedKmh);
+            logger.error("Expected atomic post-lap tick to report t=2, 225W & ~36.0 km/h, got: " + lap.lapAvgSpeedKmh);
             return false;
         }
 
@@ -487,12 +488,12 @@ module SessionSanityTest {
             logger.error("Expected TelemetrySession.onTimerLap() to immediately reset UI lap readouts");
             return false;
         }
-        // Next synchronized frames lock atomically and compute clean 36.0 km/h without spike
+        // Next synchronized frames keep exact 0-lag anchor & compute clean 36.0 km/h without spike
         s.lapEngine.update(12000, 120.0, 10.0, 10.0, 210, 240, 6, true);
         s.lapEngine.update(13000, 130.0, 10.0, 10.0, 210, 240, 7, true);
-        if (s.lapEngine.lapTimeSec != 1 || s.lapEngine.lapAvgPower != 210 ||
+        if (s.lapEngine.lapTimeSec != 2 || s.lapEngine.lapAvgPower != 210 ||
             s.lapEngine.lapAvgSpeedKmh == null || ((s.lapEngine.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2) {
-            logger.error("Expected post-onTimerLap() synchronized frames to yield 36.0 km/h & 210W, got spd=" + s.lapEngine.lapAvgSpeedKmh);
+            logger.error("Expected post-onTimerLap() synchronized frames to yield t=2, 36.0 km/h & 210W, got spd=" + s.lapEngine.lapAvgSpeedKmh);
             return false;
         }
         s.clearCheckpoint();
@@ -546,10 +547,10 @@ module SessionSanityTest {
             logger.error("Expected pending lap anchor hint=1800000 & lpa=true to persist");
             return false;
         }
-        // First post-restore frame locks atomically without stale 30s offset
+        // First post-restore frame locks atomically preserving exact LAP anchor (lapTimeSec=1, 220W, 36km/h)
         lap2.update(1801000, 18010.0, 10.0, 10.0, 220, 220, 101, true);
-        if (lap2.lapTimeSec != 0 || lap2.lapAvgSpeedKmh != null) {
-            logger.error("Expected restored pending lap anchor to lock atomically on first frame");
+        if (lap2.lapTimeSec != 1 || lap2.lapAvgPower != 220) {
+            logger.error("Expected restored pending lap anchor to lock atomically at t=1s & 220W");
             return false;
         }
         // 2. Sub-5s checkpoint (t=2000ms) restores cleanly at t=3000ms (no >5s dead zone)
@@ -696,36 +697,36 @@ module SessionSanityTest {
         var s = new TelemetrySession();
         s.clearCheckpoint();
         // Invalid HR samples (null, 0, 255 sentinel) must be ignored
-        s.trendEngine.recordHrSample(null, 0, 1);
-        s.trendEngine.recordHrSample(0, 0, 2);
-        s.trendEngine.recordHrSample(255, 0, 3);
+        s.trendEngine.recordHrSample(null, 0, 1000);
+        s.trendEngine.recordHrSample(0, 0, 2000);
+        s.trendEngine.recordHrSample(255, 0, 3000);
         if (s.trendEngine.hrHistCnt != 0) {
             logger.error("Expected invalid HR samples not to populate sparkline ring buffer");
             return false;
         }
-        // Same-second dedup: pushing twice at wallSec=10 records once (and caches zone)
-        s.trendEngine.recordHrSample(140, 3, 10);
-        s.trendEngine.recordHrSample(145, 3, 10);
+        // Same-second dedup (<1000ms): pushing twice at 10000ms & 10500ms records once (and caches zone)
+        s.trendEngine.recordHrSample(140, 3, 10000);
+        s.trendEngine.recordHrSample(145, 3, 10500);
         if (s.trendEngine.hrHistCnt != 1 || s.trendEngine.hrHist[0] != 140 || s.trendEngine.hrZoneHist[0] != 3) {
             logger.error("Expected 1 Hz wall-clock dedup & cached hrZoneHist in HR sparkline ring buffer");
             return false;
         }
         // 40 valid 1 Hz samples wrap cleanly around TrendEngine.HR_HIST_SIZE=36
         for (var t = 11; t <= 50; t += 1) {
-            s.trendEngine.recordHrSample(120 + (t % 50), 2, t);
+            s.trendEngine.recordHrSample(120 + (t % 50), 2, t * 1000);
         }
         if (s.trendEngine.hrHistCnt != TrendEngine.HR_HIST_SIZE) {
             logger.error("Expected HR ring buffer count capped at 36, got: " + s.trendEngine.hrHistCnt);
             return false;
         }
         // >10s HR strap dropout MUST expire stale curve instead of stitching multi-minute gaps
-        s.trendEngine.recordHrSample(null, 0, 65);
+        s.trendEngine.recordHrSample(null, 0, 65000);
         if (s.trendEngine.hrHistCnt != 0) {
             logger.error("Expected >10s HR dropout to clear expired sparkline, got cnt=" + s.trendEngine.hrHistCnt);
             return false;
         }
         // resetActivityState() clears ring buffer cleanly
-        s.trendEngine.recordHrSample(135, 3, 66);
+        s.trendEngine.recordHrSample(135, 3, 66000);
         s.resetActivityState();
         if (s.trendEngine.hrHistCnt != 0 || s.trendEngine.hrHistIdx != 0) {
             logger.error("Expected resetActivityState() to clear HR sparkline history");

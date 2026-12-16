@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang、TelemetrySession、RenderMetrics 响应式度量与 LayoutMetrics 调色板常量
-// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条、固定右锚点防抖 drawHero 与三槽统一 11 项 drawSubRow），严控 DataField VM 栈深度
-// [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度，并向 TelemetryBands 提供堆叠条绘制
+// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条含待机 6 色均分预览、固定右锚点防抖 drawHero 与三槽统一 11 项 drawSubRow），严控 DataField VM 栈深度
+// [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度（含紧凑分屏顶条）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -26,6 +26,7 @@ module PowerDeckRenderer {
     ) as Number {
         var activeSlot = (activeZone >= 1) ? ((activeZone >= 6) ? 5 : (activeZone - 1)) : -1;
         var totalSec = 0;
+        var nonZeroCnt = 0;
         var i = 0;
         for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             var sec = (i < zoneSec.size() && zoneSec[i] > 0) ? zoneSec[i] : 0;
@@ -34,10 +35,11 @@ module PowerDeckRenderer {
             }
             _barEff[i] = sec;
             totalSec += sec;
+            if (sec > 0) { nonZeroCnt += 1; }
             outWidths[i] = 0;
             _barRems[i] = 0;
         }
-        if (totalSec <= 0 || totalW <= 0) {
+        if (totalSec <= 0 || totalW <= 0 || totalW < nonZeroCnt) {
             return 0;
         }
 
@@ -94,6 +96,19 @@ module PowerDeckRenderer {
         return totalW;
     }
 
+    // Equal-width 6-zone standby preview allocator (exact pixel conservation: sum == totalW when totalW >= 6)
+    function fillStandbyBarWidths(totalW as Number, outWidths as Array<Number>) as Boolean {
+        if (totalW < LayoutMetrics.P2_BAR_ZONES) {
+            return false;
+        }
+        var baseSeg = totalW / LayoutMetrics.P2_BAR_ZONES;
+        var remSeg = totalW % LayoutMetrics.P2_BAR_ZONES;
+        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+            outWidths[i] = baseSeg + ((i < remSeg) ? 1 : 0);
+        }
+        return true;
+    }
+
     // Draws Zwift-style 6-zone time-stacked bar with Style A active pop-out (Day: black+white double frame; Night: white frame)
     function drawZoneTimeBar(
         dc as Graphics.Dc,
@@ -109,17 +124,22 @@ module PowerDeckRenderer {
         zoneColors as Array<Number>,
         isNight as Boolean
     ) as Void {
+        var i = 0;
         var sumW = computeZoneBarWidths(zoneSec, activeZone, totalW, _barWidths);
         if (sumW <= 0) {
-            dc.setColor(track, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(x0, baseY, totalW, baseH, r);
-            return;
+            if (!fillStandbyBarWidths(totalW, _barWidths)) {
+                if (totalW > 0) {
+                    dc.setColor(track, Graphics.COLOR_TRANSPARENT);
+                    dc.fillRectangle(x0, baseY, totalW, baseH);
+                }
+                return;
+            }
         }
 
         // Find first & last visible segments for crisp rounded pill ends without DC clip
         var firstIdx = -1;
         var lastIdx = -1;
-        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+        for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             if (_barWidths[i] > 0) {
                 if (firstIdx < 0) { firstIdx = i; }
                 lastIdx = i;
@@ -127,7 +147,7 @@ module PowerDeckRenderer {
         }
 
         var cx = x0;
-        for (var i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
+        for (i = 0; i < LayoutMetrics.P2_BAR_ZONES; i += 1) {
             var sw = _barWidths[i];
             if (sw <= 0) { continue; }
             dc.setColor(zoneColors[i], Graphics.COLOR_TRANSPARENT);
@@ -159,8 +179,8 @@ module PowerDeckRenderer {
             var aw = _barWidths[activeSlot];
             if (aw > 0) {
                 var ax = x0;
-                for (var k = 0; k < activeSlot; k += 1) {
-                    ax += _barWidths[k];
+                for (i = 0; i < activeSlot; i += 1) {
+                    ax += _barWidths[i];
                 }
                 var activeY = baseY - ((activeH - baseH) / 2);
                 var activeCol = zoneColors[activeZone - 1];
@@ -187,6 +207,8 @@ module PowerDeckRenderer {
 
     // Flat top-level entrypoints invoked directly from VeloGlanceView.onUpdate() so drawZoneTimeBar
     // never shares a stack frame with drawHero() or drawCompactLayout() (-31..-35 VM stack slots).
+    // Before activity starts (!isRecording && timerSec==0), suppress activeZone so pre-start crank spins
+    // keep the calm 6-zone rainbow standby preview bar intact until actual recording begins.
     function drawFullZoneBar(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -195,8 +217,9 @@ module PowerDeckRenderer {
         zoneColors as Array<Number>,
         isNight as Boolean
     ) as Void {
+        var barZone = (session.isRecording || session.timerSec > 0) ? session.powerZone : 0;
         drawZoneTimeBar(
-            dc, session.zoneSec, session.powerZone,
+            dc, session.zoneSec, barZone,
             rm.p2BarX, rm.p2Y, rm.p2BarW, rm.p2BarH, rm.p2BarActiveH, rm.p2BarR,
             track, zoneColors, isNight
         );
@@ -211,8 +234,9 @@ module PowerDeckRenderer {
         isNight as Boolean
     ) as Void {
         var margin = (rm.canvasW >= (rm.hPower * 2)) ? rm.sx(8) : rm.sx(4);
+        var barZone = (session.isRecording || session.timerSec > 0) ? session.powerZone : 0;
         drawZoneTimeBar(
-            dc, session.zoneSec, session.powerZone,
+            dc, session.zoneSec, barZone,
             margin, rm.sx(9), rm.canvasW - (margin * 2), rm.p2BarH, rm.p2BarActiveH, rm.p2BarR,
             track, zoneColors, isNight
         );
@@ -424,7 +448,7 @@ module PowerDeckRenderer {
         return contentW;
     }
 
-    // 3b. Power Sub-Row: unified 3-slot vertical-pipe telemetry (Left / Mid / Right each select any of 10 metrics)
+    // 3b. Power Sub-Row: unified 3-slot vertical-pipe telemetry (Left / Mid / Right each select any of 11 metrics)
     function drawSubRow(
         dc as Graphics.Dc,
         session as TelemetrySession,

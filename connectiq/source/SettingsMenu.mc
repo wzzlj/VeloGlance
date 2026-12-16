@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Toybox.Activity/Application.Properties/Lang/UserProfile/WatchUi、PowerEngine、TelemetrySession 与 Rez.Strings
+// [INPUT]: 依赖 Toybox.Activity/Application.Properties/Lang/UserProfile/WatchUi、PowerEngine、TelemetrySession、VeloGlanceView 与 Rez.Strings
 // [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 13 项机上三语 Menu2 界面
 // [POS]: connectiq/source 的机上设置界面模块，由 VeloGlanceApp.getSettingsView 按需实例化（不常驻 DataField 堆内存）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -47,8 +47,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         TelemetrySession.BOT_VAM,
         TelemetrySession.BOT_DEST
     ];
-    static const CP_CHOICES = [0, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 450, 500];
-    static const WP_CHOICES = [5000, 7500, 10000, 12500, 15000, 17500, 20000, 22500, 25000, 30000, 35000, 40000, 45000];
+    static const CP_CHOICES = [0, 50, 75, 100, 120, 140, 160, 180, 200, 220, 240, 260, 280, 300, 320, 340, 360, 380, 400, 450, 500, 550, 600];
+    static const WP_CHOICES = [1000, 2500, 5000, 7500, 10000, 12500, 15000, 17500, 20000, 22500, 25000, 30000, 35000, 40000, 45000, 50000];
 
     function initialize() {
         Menu2.initialize({ :title => WatchUi.loadResource(Rez.Strings.SettingsTitle) as String });
@@ -177,7 +177,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         var garminTag = WatchUi.loadResource(Rez.Strings.SourceGarmin) as String;
         var defTag = WatchUi.loadResource(Rez.Strings.SourceDefault) as String;
         var autoTag = WatchUi.loadResource(Rez.Strings.SourceAuto) as String;
-        var ftpStr = ftp.format("%d") + " W (" + (isNativeFtp ? garminTag : defTag) + ")";
+        var ftpStr = TelemetrySession.formatNativeFtpStr(ftp, isNativeFtp, garminTag, defTag);
 
         var rawZones = null as Array<Number>?;
         if (UserProfile has :getPowerZones) {
@@ -190,7 +190,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         // Static zero-allocation summary synced back to Mobile Properties for 1:1 parity
         var zRes = PowerEngine.summarizeZones(ftp, rawZones);
         var isNativeZones = zRes[0] as Boolean;
-        var zoneStr = (isNativeZones ? garminTag : autoTag) + " " + (zRes[1] as String);
+        var zoneStr = TelemetrySession.formatNativeZonesStr(zRes[1] as String, isNativeZones, garminTag, autoTag);
         TelemetrySession.syncReadOnlyProp("detectedFtp", ftpStr);
         TelemetrySession.syncReadOnlyProp("detectedPowerZones", zoneStr);
         return [ftpStr, zoneStr] as Array<String>;

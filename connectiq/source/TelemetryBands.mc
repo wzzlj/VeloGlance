@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Toybox.Graphics/Lang/Math/System、TelemetrySession、RenderMetrics、VectorIcons、PowerDeckRenderer 与 LayoutMetrics
+// [INPUT]: 依赖 Toybox.Graphics/Lang/Math/System、TelemetrySession、EnvironmentEngine、RenderMetrics、VectorIcons 与 LayoutMetrics
 // [OUTPUT]: 导出无状态 TelemetryBands 渲染模块（顶栏含 12h AM/PM 与佳明上标小时圈时、速度、坡度 4 模式、心率踏频与分屏紧凑布局）
 // [POS]: connectiq/source 的扁平带级绘制层，由 VeloGlanceView.onUpdate 逐段直接调度以严控 VM 栈深度
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -586,7 +586,7 @@ module TelemetryBands {
         var uW = hasSpd ? rm.wSpdCompactUnit : 0;
         var dartR = rm.sx(5);
         var dartGap = rm.sx(3);
-        var minRowX = rm.sx(160);
+        var minRowX = rm.sx(164);
         var rowX = rm.marginRight - ((dartR * 2) + dartGap + spdW + uW);
         var showDart = true;
         if (rowX < minRowX) {

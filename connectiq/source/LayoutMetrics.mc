@@ -1,11 +1,11 @@
 // [INPUT]: 依赖 Toybox.Lang 基础数值与数组类型
 // [OUTPUT]: 导出 246x322 基准网格比例参考常量、速度条/功率条基元与 Day/Night 64色 MIP 调色板及对比度函数
-// [POS]: connectiq/source 的视觉令牌与调色板单一真源，被 RenderMetrics、VectorIcons、PowerDeckRenderer、TelemetryBands 与 VeloGlanceView 引用
+// [POS]: connectiq/source 的视觉令牌与调色板单一真源，被 RenderMetrics、VectorIcons、PowerDeckRenderer、SparklineRenderer、TelemetryBands 与 VeloGlanceView 引用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Lang;
 
-// VeloGlance v2.5.0 — Edge Series (246x322 reference grid scaled across 540/840/1040/550/850/1050/1060) & 64-Color MIP Palette
+// VeloGlance v2.6.6 — Edge Series (246x322 reference grid scaled across 540/840/1040/550/850/1050/1060) & 64-Color MIP Palette
 module LayoutMetrics {
     const CANVAS_W = 246;
     const CANVAS_H = 322;
@@ -115,25 +115,25 @@ module LayoutMetrics {
         0xFF5555  // Z5 Maximum    (MIP Bright Crimson)
     ];
 
-    // Power Hero & Zwift 6-zone bar Day colors (Z1..Z7 — 100% pure 64-color MIP palette, Zwift 60/75/90/105/118/150%)
+    // Power Hero & Zwift 6-zone bar Day colors (Z1..Z7 — 100% pure 64-color MIP palette, Coggan fallback 55/75/90/105/120/150%)
     const DAY_ZONE_COLORS = [
-        0x555555, // Z1 Recovery    <= 60%
-        0x0055AA, // Z2 Endurance   60-75%
+        0x555555, // Z1 Recovery    <= 55%
+        0x0055AA, // Z2 Endurance   55-75%
         0x00AA00, // Z3 Tempo       75-90% (vivid 64-color MIP emerald green)
         0xAA5500, // Z4 Threshold   90-105%
-        0xFF5500, // Z5 VO2 Max     105-118% (exact native 64-color flame orange)
-        0xAA0000, // Z6 Anaerobic   118-150%
+        0xFF5500, // Z5 VO2 Max     105-120% (exact native 64-color flame orange)
+        0xAA0000, // Z6 Anaerobic   120-150%
         0x5500AA  // Z7 Neuromusc.  > 150%
     ];
 
     // Power Hero & Zwift 6-zone bar Night colors (Z1..Z7 — exact 64-color MIP high-luminance tones on black)
     const NIGHT_ZONE_COLORS = [
-        0xAAAAAA, // Z1 Recovery    <= 60%  (black badge ink)
-        0x55AAFF, // Z2 Endurance   60-75%  (black badge ink)
+        0xAAAAAA, // Z1 Recovery    <= 55%  (black badge ink)
+        0x55AAFF, // Z2 Endurance   55-75%  (black badge ink)
         0x55FF55, // Z3 Tempo       75-90%  (black badge ink)
         0xFFFF55, // Z4 Threshold   90-105% (black badge ink)
-        0xFFAA00, // Z5 VO2 Max     105-118% (black badge ink)
-        0xFF0000, // Z6 Anaerobic   118-150% (white badge ink)
+        0xFFAA00, // Z5 VO2 Max     105-120% (black badge ink)
+        0xFF0000, // Z6 Anaerobic   120-150% (white badge ink)
         0xAA00FF  // Z7 Neuromusc.  > 150%  (white badge ink)
     ];
 

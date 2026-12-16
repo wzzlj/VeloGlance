@@ -1,8 +1,9 @@
-// [INPUT]: 依赖 Toybox.Application.Storage/Lang/Math/Test/UserProfile 与四大算法引擎、TelemetrySession、VeloGlanceSettingsMenu、LayoutMetrics、VectorIcons、TelemetryBands
-// [OUTPUT]: 导出 SpeedSanityTest 模块，提供 15 项 VM 核心算法、佳明原生 FTP/自定义功率区、6 区时间累计、顶栏拆分、64 色不变量与单位换算单元测试
-// [POS]: connectiq/source 的核心引擎回归测试集，与 SessionSanityTest 共同构成自动化质量门禁
+// [INPUT]: 依赖 Toybox.Application.Properties/Application.Storage/Lang/Math/Test/UserProfile 与七大引擎、TelemetrySession、VeloGlanceSettingsMenu、LayoutMetrics、VectorIcons、TelemetryBands
+// [OUTPUT]: 导出 SpeedSanityTest 模块，提供 16 项 VM 核心算法、佳明原生 FTP/自定义功率区、6 区时间累计、顶栏拆分、v2.5.1 迁移/三语同步、64 色不变量与单位换算单元测试
+// [POS]: connectiq/source 的核心引擎回归测试集，与 SessionSanityTest、PowerBalanceTest 共同构成自动化质量门禁
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import Toybox.Application.Properties;
 import Toybox.Application.Storage;
 import Toybox.Lang;
 import Toybox.Math;
@@ -733,6 +734,51 @@ module SpeedSanityTest {
             return false;
         }
         logger.debug("12h/24h AM/PM & Garmin superscript-hour lap split tests passed");
+        return true;
+    }
+
+    (:test)
+    function testV251LegacyMigrationAndLocalizedSourceTags(logger as Test.Logger) as Boolean {
+        var origVer = TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0);
+        var origOld = TelemetrySession.coerceNumberProp(Properties.getValue("powerSubSlot"), -1);
+        var origMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 10);
+        var ok = true;
+        var err = "";
+
+        // 1. v2.5.1 upgrade with powerSubSlot=1 (30s) -> migrates powerSubMid to PSUB_30S & commits settingsVersion=2
+        Properties.setValue("settingsVersion", 0);
+        Properties.setValue("powerSubSlot", 1);
+        Properties.setValue("powerSubMid", TelemetrySession.PSUB_LP);
+        var s = new TelemetrySession();
+        if (s.powerSubMid != TelemetrySession.PSUB_30S || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 2) {
+            ok = false; err = "Expected v2.5.1 powerSubSlot=1 to migrate powerSubMid=PSUB_30S & commit settingsVersion=2";
+        }
+        // 2. Fresh install (powerSubSlot=-1) -> preserves default LP & commits settingsVersion=2 cleanly
+        if (ok) {
+            Properties.setValue("settingsVersion", 0);
+            Properties.setValue("powerSubSlot", -1);
+            Properties.setValue("powerSubMid", TelemetrySession.PSUB_LP);
+            var sFresh = new TelemetrySession();
+            if (sFresh.powerSubMid != TelemetrySession.PSUB_LP || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 2) {
+                ok = false; err = "Expected fresh install to keep PSUB_LP & commit settingsVersion=2";
+            }
+        }
+        // 3. Localized source tags eliminate English overwrite on zhs/zht devices
+        if (ok) {
+            s.setSourceTags("佳明", "默认", "自动");
+            if (s.ftpDisplayStr.find("佳明") == null && s.ftpDisplayStr.find("默认") == null) {
+                ok = false; err = "Expected localized source tag in ftpDisplayStr, got: " + s.ftpDisplayStr;
+            }
+            if (ok && s.powerZonesDisplayStr.find("佳明") == null && s.powerZonesDisplayStr.find("自动") == null) {
+                ok = false; err = "Expected localized source tag in powerZonesDisplayStr, got: " + s.powerZonesDisplayStr;
+            }
+        }
+        Properties.setValue("settingsVersion", origVer);
+        Properties.setValue("powerSubSlot", origOld);
+        Properties.setValue("powerSubMid", origMid);
+        s.setSourceTags("Garmin", "Default", "Auto");
+        if (!ok) { logger.error(err); return false; }
+        logger.debug("v2.5.1 legacy settings migration & localized source tags passed");
         return true;
     }
 }

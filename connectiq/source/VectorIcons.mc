@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
+// [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、EnvironmentEngine、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
 // [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔、严格单调平滑电变档位图与无框飞镖风向箭头）
-// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView 与 TelemetryBands 调用
+// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView、TelemetryBands 与 BottomBarRenderer 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -79,7 +79,7 @@ module VectorIcons {
 
         var barCol = isNight ? LayoutMetrics.NIGHT_SPD_BAR_BASE : LayoutMetrics.DAY_SPD_BAR_BASE;
         dc.setColor(barCol, Graphics.COLOR_TRANSPARENT);
-        if (barW >= canvasW) {
+        if (spd >= LayoutMetrics.SPEED_BAR_MAX_KMH && barW >= canvasW) {
             dc.fillRectangle(0, y, canvasW, barH);
         } else {
             // Exact 1px horizontal rows with crisp 45-deg slant tip (avoids CIQ polygon +1px inclusive-edge bloat)

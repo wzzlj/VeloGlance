@@ -185,6 +185,7 @@ class WPrimeEngine {
             if (tailPauseMs > 0 && tailPauseMs <= MAX_SANE_PAUSE_MS) {
                 var effTail = (tailPauseMs > MAX_PAUSE_STEP_MS) ? MAX_PAUSE_STEP_MS : tailPauseMs;
                 applyZeroWattRecovery(effTail);
+                syncOutputs();
             }
         }
         _lastPauseElapsedMs = -1;
@@ -214,8 +215,8 @@ class WPrimeEngine {
                 return;
             }
             if (_wasPaused) {
-                // Auto Pause timer snap-back on green-light restart: rebase _lastTimerMs & integrate live sprint watts (1s cap)
-                _lastTimerMs = timerMs;
+                // Auto Pause timer snap-back on green-light restart: integrate 1s sprint while preserving
+                // _lastTimerMs high-water mark so re-traversing snap-back seconds never double-integrates W'
                 _wasPaused = false;
                 dtMs = 1000;
             } else {

@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Toybox.Application.Properties/Lang/Math/Test 与 PowerBalanceEngine、EnvironmentEngine、GradeEngine、PowerEngine、TrendEngine、VectorIcons、TelemetrySession、VeloGlanceSettingsMenu
-// [OUTPUT]: 导出 PowerBalanceTest 模块，覆盖双边 3s 平衡、4 档主功率多工况压测、严格递减飞轮、蒲福风级/无风 0 级、P2 功率微柱缓冲与 13 项 1:1 设置循环测试
-// [POS]: connectiq/source 的多槽位、环境气象、波形缓冲与左右平衡单元测试集，与 SpeedSanityTest、SessionSanityTest 共同构成 VM 质量门禁
+// [INPUT]: 依赖 Toybox.Application.Properties/Lang/Math/Test 与 PowerBalanceEngine、EnvironmentEngine、GradeEngine、PowerEngine、WPrimeEngine、LapEngine、TrendEngine、PowerDeckRenderer、VectorIcons、TelemetrySession、VeloGlanceSettingsMenu
+// [OUTPUT]: 导出 PowerBalanceTest 模块，提供 16 项多槽位、气象、待机 6 色预览条、v2.6.6 四路终审回归与 13 项设置循环测试
+// [POS]: connectiq/source 的多槽位、环境气象、波形缓冲与终审回归单元测试集，与 SpeedSanityTest、SessionSanityTest 共同构成 VM 质量门禁
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Application.Properties;
@@ -687,5 +687,78 @@ module PowerBalanceTest {
         }
         logger.debug("Edge 540 246x322 real-font pixel snapshot & ClimbPro compact fallback passed");
         return true;
+    }
+
+    (:test)
+    function testStandby6ZonePreviewBarConservationAndZeroFlicker(logger as Test.Logger) as Boolean {
+        var out = [0, 0, 0, 0, 0, 0] as Array<Number>;
+        if (PowerDeckRenderer.fillStandbyBarWidths(0, out) || PowerDeckRenderer.fillStandbyBarWidths(5, out)) { return false; }
+        var widths = [6, 114, 220, 252, 376, 430] as Array<Number>;
+        for (var i = 0; i < widths.size(); i += 1) {
+            var tw = widths[i];
+            if (!PowerDeckRenderer.fillStandbyBarWidths(tw, out)) { return false; }
+            var sum = out[0] + out[1] + out[2] + out[3] + out[4] + out[5];
+            if (sum != tw || (out[0] - out[5]) > 1 || out[5] < 1) { logger.error("Standby conservation failed: " + tw); return false; }
+        }
+        return (PowerDeckRenderer.computeZoneBarWidths([10, 10, 10, 10, 10, 10], 1, 3, out) == 0);
+    }
+
+    (:test)
+    function testV266PowerEarlyRestoreStaleTssDropoutAnd1WBounds(logger as Test.Logger) as Boolean {
+        var pe = new PowerEngine(250, 10);
+        if (!pe.restoreNpState(0.0d, 0, null, 20, 20) || pe.powerActiveSec != 20 || pe.tssActiveSec != 20) { return false; }
+        var pe2 = new PowerEngine(250, 10);
+        pe2.restoreNpState(8100000000.0d, 1, 300, 100, 100);
+        for (var s = 1; s <= 15; s += 1) { pe2.update(0, (100 + s) * 1000, true); }
+        if (!pe2.npStale || pe2.tssActiveSec != 100 || pe2.powerActiveSec != 115) { return false; }
+        var pe3 = new PowerEngine(250, 10);
+        for (var k = 1; k <= 15; k += 1) { pe3.update(300, k * 1000, true); }
+        pe3.update(null, 16000, true); pe3.update(null, 17000, true); pe3.update(0, 18000, true);
+        if (pe3.displayPower != 0 || pe3.power30s != 0) { logger.error("Short dropout bleed"); return false; }
+        pe3.resetAll(); pe3.setConfig(250, 1); pe3.update(138, 1000, true);
+        return (pe3.currentZone == 1 && pe3.zoneSec[0] == 1);
+    }
+
+    (:test)
+    function testV266WPrimeSyncSnapbackAndLapPairedRestore(logger as Test.Logger) as Boolean {
+        var wp = new WPrimeEngine(200, 10000);
+        for (var s = 1; s <= 81; s += 1) { wp.update(300, s * 1000, s * 1000, true, false); }
+        wp.update(0, 81000, 81000, false, true);
+        wp.update(null, 82000, 682000, true, false);
+        if (wp.percent == null || (wp.percent as Number) < 95 || wp.isLowReserve) { logger.error("Missing syncOutputs"); return false; }
+        var wp2 = new WPrimeEngine(200, 10000);
+        for (var s2 = 1; s2 <= 51; s2 += 1) { wp2.update(300, s2 * 1000, s2 * 1000, true, false); }
+        wp2.update(0, 51000, 51000, false, true);
+        wp2.update(700, 49000, 52000, true, false);
+        var pctAt49 = wp2.percent as Number;
+        wp2.update(700, 50000, 53000, true, false);
+        wp2.update(700, 51000, 54000, true, false);
+        if (wp2.percent != pctAt49) { logger.error("Snap-back double count"); return false; }
+        wp2.update(700, 52000, 55000, true, false);
+        if ((wp2.percent as Number) >= pctAt49) { return false; }
+        var lap = new LapEngine();
+        lap.restoreState(0, 0.0, 0, 2.0e7d, 0.0d, false, 1000, 5.0e5d, 0.0d, false);
+        lap.update(2000, 10.0, 10.0, 10.0, 200, 200, 0, true);
+        if (lap.lapAvgPower != 200) { logger.error("Unpaired lap restore"); return false; }
+        return TelemetrySession.isValidHrZones([95, 120, 150, 180, 210, 240] as Array<Number>) &&
+            !TelemetrySession.isValidHrZones([95, 120, 150, 180, 210, 255] as Array<Number>);
+    }
+
+    (:test)
+    function testV266TrendWraparoundRollbackAndCpWpBounds(logger as Test.Logger) as Boolean {
+        var tr = new TrendEngine();
+        tr.recordHrSample(150, 3, 2147483000);
+        tr.recordHrSample(152, 3, -2147482648);
+        if (tr.hrHistCnt != 2 || tr.hrHist[1] != 152) { logger.error("HR wrap failed"); return false; }
+        tr.recordPowerSample(250, 4, 50, true);
+        tr.recordPowerSample(null, 0, 1, true);
+        tr.recordPowerSample(220, 3, 45, true);
+        if (tr.pwrHistCnt != 1 || tr.pwrHist[0] != 220) { logger.error("Power rollback failed"); return false; }
+        var cpArr = VeloGlanceSettingsMenu.CP_CHOICES;
+        var wpArr = VeloGlanceSettingsMenu.WP_CHOICES;
+        return (cpArr[0] == 0 && cpArr[1] == 50 && cpArr[cpArr.size() - 1] == 600 &&
+            wpArr[0] == 1000 && wpArr[wpArr.size() - 1] == 50000 &&
+            VeloGlanceSettingsMenu.nextInCycle(550, cpArr) == 600 &&
+            VeloGlanceSettingsMenu.nextInCycle(45000, wpArr) == 50000);
     }
 }

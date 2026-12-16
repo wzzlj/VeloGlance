@@ -8,7 +8,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// VeloGlanceView: Thin Edge Series Complex DataField shell (540/840/1040/550/850/1050/1060) — v2.5.0 Motorsport-Italic
+// VeloGlanceView: Thin Edge Series Complex DataField shell (540/840/1040/550/850/1050/1060) — v2.6.6 Motorsport-Italic
 // Flat band-level dispatch directly from onUpdate() keeps DataField VM peak stack depth minimal.
 class VeloGlanceView extends WatchUi.DataField {
     private var _session as TelemetrySession;
@@ -17,6 +17,11 @@ class VeloGlanceView extends WatchUi.DataField {
     function initialize() {
         DataField.initialize();
         _session = new TelemetrySession();
+        _session.setSourceTags(
+            WatchUi.loadResource(Rez.Strings.SourceGarmin) as String,
+            WatchUi.loadResource(Rez.Strings.SourceDefault) as String,
+            WatchUi.loadResource(Rez.Strings.SourceAuto) as String
+        );
         _rm = new RenderMetrics();
     }
 

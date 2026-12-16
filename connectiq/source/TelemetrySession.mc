@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与七大领域引擎
-// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、统一 10 项功率副行槽位、6 项底栏槽位、速度/坡度 4 模式、心率/功率波形切换、懒加载 ANT+ 左右平衡与气象缓存
+// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、统一 11 项功率副行槽位、6 项底栏槽位、速度/坡度 4 模式、心率/功率波形切换、懒加载 ANT+ 左右平衡与气象缓存
 // [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -13,7 +13,7 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.UserProfile;
 
-// TelemetrySession: Pure telemetry orchestrator owning the 5 engines, HR zones, settings binding,
+// TelemetrySession: Pure telemetry orchestrator owning the 7 engines, HR zones, settings binding,
 // lazy ANT+ dual-sided L/R balance polling, spike-filtered ride average speed fallback, and Storage checkpointing.
 class TelemetrySession {
     // Speed Sub-Row Left options (0=LP, 1=MAX)
@@ -131,6 +131,7 @@ class TelemetrySession {
     public var timerSec as Number = 0;
     public var lapTimeSec as Number = 0;
     public var isLap1 as Boolean = true;
+    public var isRecording as Boolean = false;
 
     // Live Garmin native profile telemetry surfaced read-only in on-device & Connect IQ settings
     public var activeFtp as Number = 250;
@@ -138,6 +139,9 @@ class TelemetrySession {
     public var powerZonesNative as Boolean = false;
     public var ftpDisplayStr as String = "250 W";
     public var powerZonesDisplayStr as String = "";
+    private var _tagGarmin as String = "Garmin";
+    private var _tagDefault as String = "Default";
+    private var _tagAuto as String = "Auto";
 
     private var _hrZones as Array<Number> = [95, 115, 134, 152, 171, 190];
 
@@ -176,7 +180,7 @@ class TelemetrySession {
     }
 
     static function isValidHrZones(z as Array<Number>?) as Boolean {
-        if (z == null || z.size() < 6 || z[0] < 0 || z[1] <= 0 || z[5] > 230) { return false; }
+        if (z == null || z.size() < 6 || z[0] < 0 || z[1] <= 0 || z[5] >= 255) { return false; }
         // Strictly monotonic check allows Garmin Edge cycling minZ1==0 while blocking 0xFF (255) uninitialized MaxHR
         for (var i = 0; i < 5; i += 1) {
             if (z[i] >= z[i + 1]) { return false; }
@@ -246,6 +250,19 @@ class TelemetrySession {
     // Reads Garmin native cycling FTP & custom power zones directly from UserProfile (CIQ 5.2.2+ / Edge 40/50/60).
     // Falls back gracefully to 250W / Coggan 7-zone on older firmware or unconfigured devices, and mirrors read-only
     // strings to Application.Properties so riders see their exact active FTP & zones in Connect IQ & on-device settings.
+    static function formatNativeFtpStr(ftp as Number, isNative as Boolean, garminTag as String, defTag as String) as String {
+        return ftp.format("%d") + " W (" + (isNative ? garminTag : defTag) + ")";
+    }
+
+    static function formatNativeZonesStr(summary as String, isNative as Boolean, garminTag as String, autoTag as String) as String {
+        return (isNative ? garminTag : autoTag) + " " + summary;
+    }
+
+    function setSourceTags(garminTag as String, defTag as String, autoTag as String) as Void {
+        _tagGarmin = garminTag; _tagDefault = defTag; _tagAuto = autoTag;
+        loadNativePowerProfile();
+    }
+
     function loadNativePowerProfile() as Void {
         var resolvedFtp = 250;
         var isNativeFtp = false;
@@ -274,8 +291,8 @@ class TelemetrySession {
         powerEngine.setConfig(activeFtp, resolvePowerWindowProp());
         powerZonesNative = powerEngine.setCustomPowerZones(rawZones);
 
-        ftpDisplayStr = activeFtp.format("%d") + " W (" + (ftpIsNative ? "Garmin" : "Default") + ")";
-        powerZonesDisplayStr = (powerZonesNative ? "Garmin " : "Auto ") + powerEngine.zoneSummaryStr;
+        ftpDisplayStr = formatNativeFtpStr(activeFtp, ftpIsNative, _tagGarmin, _tagDefault);
+        powerZonesDisplayStr = formatNativeZonesStr(powerEngine.zoneSummaryStr, powerZonesNative, _tagGarmin, _tagAuto);
         syncReadOnlyProp("detectedFtp", ftpDisplayStr);
         syncReadOnlyProp("detectedPowerZones", powerZonesDisplayStr);
     }
@@ -307,14 +324,16 @@ class TelemetrySession {
 
     // One-time lossless migration for v2.5.0 Store upgrades (preserves legacy 30s sub-slot choice if present)
     function migrateLegacySettingsOnce() as Void {
+        var ver = 0;
+        try { ver = coerceNumberProp(Properties.getValue("settingsVersion"), 0); } catch (e) {}
+        if (ver >= SETTINGS_SCHEMA_VER) { return; }
         try {
-            if (coerceNumberProp(Properties.getValue("settingsVersion"), 0) >= SETTINGS_SCHEMA_VER) { return; }
             var oldSub = Properties.getValue("powerSubSlot");
-            if (oldSub != null && coerceNumberProp(oldSub, 0) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), PSUB_LP) == PSUB_LP) {
+            if (oldSub != null && coerceNumberProp(oldSub, -1) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), PSUB_LP) == PSUB_LP) {
                 Properties.setValue("powerSubMid", PSUB_30S);
             }
-            Properties.setValue("settingsVersion", SETTINGS_SCHEMA_VER);
         } catch (e) {}
+        try { Properties.setValue("settingsVersion", SETTINGS_SCHEMA_VER); } catch (e) {}
     }
 
     static function normalizeCpProp(raw as Object?) as Number {
@@ -498,7 +517,7 @@ class TelemetrySession {
         _baselineReady = false; _lapExplicitlyMarked = false; _lastLapRestored = false;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
         speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
-        distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0;
+        distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null; timerSec = 0; isRecording = false;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
         intensityFactor = null; tssVal = null; avgPowerVal = null; maxPowerVal = null; caloriesVal = null;
         _maxPowerHighWater = 0; _maxSpeedHighWaterMps = 0.0;
@@ -540,7 +559,7 @@ class TelemetrySession {
 
     function compute(info as Activity.Info) as Void {
         var timerState = info.timerState;
-        var isRecording = (timerState == Activity.TIMER_STATE_ON);
+        isRecording = (timerState == Activity.TIMER_STATE_ON);
         var timerMs = info.timerTime;
         var elapsedMs = info.elapsedTime;
         var isPaused = (timerState == Activity.TIMER_STATE_PAUSED) ||
@@ -611,7 +630,7 @@ class TelemetrySession {
         var rawHr = info.currentHeartRate;
         hrVal = (rawHr != null && (rawHr as Number) > 0 && (rawHr as Number) <= MAX_VALID_HR) ? rawHr : null;
         hrZone = resolveHrZone(hrVal);
-        trendEngine.recordHrSample(hrVal, hrZone, nowMs / 1000);
+        trendEngine.recordHrSample(hrVal, hrZone, nowMs);
 
         var rawCad = info.currentCadence;
         cadenceVal = (rawCad != null && (rawCad as Number) >= 0 && (rawCad as Number) <= MAX_VALID_CADENCE) ? rawCad : null;
@@ -734,7 +753,7 @@ class TelemetrySession {
         wPrimeEnabled = wPrimeEngine.isEnabled; wPrimePct = wPrimeEngine.percent; wPrimeLowAlert = wPrimeEngine.isLowReserve;
         lrLeftPct = powerBalanceEngine.leftPct; lrRightPct = powerBalanceEngine.rightPct;
         intensityFactor = EnvironmentEngine.computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
-        tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, powerEngine.powerActiveSec);
+        tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, powerEngine.tssActiveSec);
         gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
         weatherTempC = environmentEngine.tempC;
         windArrowDeg = environmentEngine.windArrowDeg;

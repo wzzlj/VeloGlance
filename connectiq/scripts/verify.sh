@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [INPUT]: Reads connectiq/manifest.xml, monkey.jungle, resources*/**/*.xml, source/*.mc, tools/*.swift, and CLAUDE.md files; invokes Connect IQ SDK (monkeyc, monkeydo) and OpenJDK 21 in full mode.
-# [OUTPUT]: Exits 0 only when all 4-tier static/font/icon gates, 7-device strict compile (-l 3 -w, zero warnings), Connect IQ Store .iq package integrity, 4-tier VM unit tests (34+), and 4-tier live simulator smoke pass.
+# [OUTPUT]: Exits 0 only when all 4-tier static/font/icon gates, 7-device strict compile (-l 3 -w, zero warnings), Connect IQ Store .iq package integrity, 4-tier VM unit tests (51+), and 4-tier live simulator smoke pass.
 # [POS]: Consolidated local and CI quality gate entrypoint (shackles_constitution hard gate) for VeloGlance Edge Series.
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-46}"
+MIN_TESTS="${MIN_TESTS:-51}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -66,7 +66,7 @@ Environment overrides:
   JAVA_HOME       OpenJDK 21 home directory
   SIGNING_KEY     Path to Garmin developer signing key (.der); never read or printed by this script
   TIER_DEVICES    Space-separated representative devices for VM tests & smoke (default: edge540 edge1040 edge550 edge1050)
-  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 34)
+  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 51)
 EOF
 }
 
@@ -214,10 +214,10 @@ if settings_xml in parsed_xml:
     for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
-    # Exact 12-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option counts)
-    prop_types = {el.attrib.get("id", ""): el.attrib.get("type", "") for el in sroot.iter("property")}
+    # Exact 13-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option/range bounds)
     xml_settings = []
     list_entries = {}
+    numeric_bounds = {}
     for s_el in sroot.iter("setting"):
         pkey = s_el.attrib.get("propertyKey", "").replace("@Properties.", "")
         title_id = s_el.attrib.get("title", "").replace("@Strings.", "")
@@ -225,6 +225,8 @@ if settings_xml in parsed_xml:
         cfg = s_el.find("settingConfig")
         if cfg is not None and cfg.attrib.get("type") == "list":
             list_entries[pkey] = [e.attrib.get("value", "") for e in cfg.findall("listEntry")]
+        elif cfg is not None and cfg.attrib.get("type") == "numeric":
+            numeric_bounds[pkey] = (int(cfg.attrib.get("min", "0")), int(cfg.attrib.get("max", "0")))
     if list_entries.get("powerWindow") != ["3", "1", "10", "30"]:
         fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
     if list_entries.get("speedSubLeft") != ["0", "1"]:
@@ -250,6 +252,16 @@ if settings_xml in parsed_xml:
         menu_pairs = [(sym, tid) for tid, sym in menu_items]
         if menu_pairs != xml_settings:
             fail(f"SettingsMenu.mc <-> settings.xml 1:1 parity mismatch: menu={menu_pairs} != xml={xml_settings}")
+        # Verify on-device CP_CHOICES & WP_CHOICES cover full XML numeric bounds (no wraparound data loss)
+        for const_name, prop_key in [("CP_CHOICES", "criticalPower"), ("WP_CHOICES", "wPrimeJoules")]:
+            mc_match = re.search(rf"const\s+{const_name}\s*=\s*\[([^\]]+)\]", mtxt)
+            if not mc_match or prop_key not in numeric_bounds:
+                fail(f"SettingsMenu.mc: missing {const_name} or XML numeric bounds for {prop_key}")
+            else:
+                vals = [int(x.strip()) for x in mc_match.group(1).split(",") if x.strip()]
+                lo, hi = numeric_bounds[prop_key]
+                if min(vals) != lo or max(vals) != hi:
+                    fail(f"SettingsMenu.mc: {const_name} [{min(vals)}..{max(vals)}] != settings.xml {prop_key} [{lo}..{hi}]")
 
 prop_ids = set()
 drawable_ids = set()
@@ -293,7 +305,7 @@ REQUIRED_GLYPHS = {
     "barlow_50.fnt": "0123456789-",
     "barlow_44.fnt": "0123456789.-",
     "barlow_36.fnt": "0123456789-/",
-    "barlow_24.fnt": "0123456789.+-",
+    "barlow_24.fnt": "0123456789.+:-",
     "barlow_zone.fnt": "Z0123456789-:",
     "barlow_sub_17.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
     "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
@@ -438,7 +450,11 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
             sx_for(canvas_w, 11) + sx_for(canvas_w, 8) + sx_for(canvas_w, 12) + (pipe_w * 2)
             + (sx_for(canvas_w, 2) * 3) + (sx_for(canvas_w, 3) * 4)
         )
-        for label, sample in [("Metric", "999km9999m4500m"), ("Statute", "999mi32800ft14500ft")]:
+        for label, sample in [
+            ("Metric", "999km9999m4500m"),
+            ("Statute", "999mi32800ft14500ft"),
+            ("Statute dual-VAM", "222mi2222ft/h2222ft/h"),
+        ]:
             fw = text_px("barlow_lbl_13.fnt", sample) + fixed_bot_t2
             if fw > max_bar_w:
                 fail(f"[{tier_label}] Bottom-bar {label} extreme width {fw}px > {max_bar_w}px")
@@ -525,6 +541,7 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         )
         psub_limit = sx_for(canvas_w, 222)
         slot3_cases = [
+            ("AP",        text_px("barlow_lbl_13.fnt", "AP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "444")),
             ("W' W4",     (sx_for(canvas_w, 4) * 2) + text_px("barlow_lbl_13.fnt", "W'") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "20%")),
             ("L/R",       text_px("barlow_sub_17.fnt", "50%-50%")),
             ("Gear",      text_px("barlow_lbl_13.fnt", "G") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "2-12")),
@@ -568,16 +585,16 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
         if w1_ext > grade_sub_box:
             fail(f"[{tier_label}] Grade Sub-Slot W1+U1 extreme '-10° ↗ 12' ({w1_ext}px) > box width ({grade_sub_box}px)")
-        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 120km/h" fits inside right wind speed box (minRowX = sx(160))
-        w2_box = margin_r - sx_for(canvas_w, 160)
+        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 120km/h" fits inside right wind speed box (minRowX = sx(164))
+        w2_box = margin_r - sx_for(canvas_w, 164)
         w2_ext = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "120") + text_px("barlow_lbl_13.fnt", "km/h")
         if w2_ext > w2_box:
             fail(f"[{tier_label}] Grade Sub-Slot W2+U2 '↗ 120km/h' ({w2_ext}px) > box width ({w2_box}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
-        grd_w = text_px("barlow_24.fnt", "-14") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
+        grd_w = text_px("barlow_24.fnt", "+9.9") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         grd_start = margin_r - sx_for(canvas_w, 2) - grd_w
         if grd_start - spd_end < sx_for(canvas_w, 4):
-            fail(f"[{tier_label}] Speed '44.4km' vs Grade '-14%' gap too tight ({grd_start - spd_end}px)")
+            fail(f"[{tier_label}] Speed '44.4km' vs Grade '+9.9%' gap too tight ({grd_start - spd_end}px)")
 
 # 3b. Validate exact launcher icon PNG dimensions across all 5 Edge device icon sizes
 EXPECTED_ICONS = [
@@ -654,27 +671,42 @@ for mc in mc_files:
             fail(f"{rel}: missing GEB L3 header tag '{tag}'")
 
     if not is_test:
-        # Shackles hard gate across ALL production .mc files: Monkey C allocates every var across if/else into one stack frame
-        fn_re = re.compile(r"^\s*(?:private\s+|public\s+|static\s+)?function\s+([A-Za-z0-9_]+)\s*\(")
+        # Shackles hard gate across ALL production .mc files: count params + hoisted locals + self in one stack frame
+        fn_re = re.compile(r"^\s*(?:(?:private|public|static)\s+)*function\s+([A-Za-z0-9_]+)\s*\(")
         var_re = re.compile(r"\bvar\s+[A-Za-z0-9_]+")
+        str_re = re.compile(r'"(?:\\.|[^"\\])*"')
         cur_fn = None
-        cur_vars = 0
+        cur_slots = 0
+        in_sig = False
+        sig_buf = ""
         brace_depth = 0
         fn_depth = 0
         for raw_ln in lines:
-            code = raw_ln.split("//", 1)[0]
+            code = str_re.sub('""', raw_ln.split("//", 1)[0])
             if cur_fn is None:
                 mfn = fn_re.match(code)
                 if mfn:
                     cur_fn = mfn.group(1)
-                    cur_vars = 0
+                    cur_slots = 1
+                    in_sig = True
+                    sig_buf = code[mfn.end():]
                     fn_depth = brace_depth
+                    if ")" in sig_buf:
+                        p_str = sig_buf.split(")", 1)[0].strip()
+                        cur_slots += (p_str.count(",") + 1) if p_str else 0
+                        in_sig = False
             else:
-                cur_vars += len(var_re.findall(code))
+                if in_sig:
+                    sig_buf += " " + code
+                    if ")" in sig_buf:
+                        p_str = sig_buf.split(")", 1)[0].strip()
+                        cur_slots += (p_str.count(",") + 1) if p_str else 0
+                        in_sig = False
+                cur_slots += len(var_re.findall(code))
             brace_depth += code.count("{") - code.count("}")
             if cur_fn is not None and brace_depth <= fn_depth and "}" in code:
-                if cur_vars > 42:
-                    fail(f"{rel}: function {cur_fn}() declares {cur_vars} local vars (>42 DataField VM stack-frame ceiling)")
+                if cur_slots > 45:
+                    fail(f"{rel}: function {cur_fn}() uses {cur_slots} stack frame slots (params+vars+self >45 ceiling)")
                 cur_fn = None
 
     for idx, ln in enumerate(lines, 1):
@@ -872,11 +904,16 @@ iq_path, manifest_path = sys.argv[1], sys.argv[2]
 root = ET.parse(manifest_path).getroot()
 expected_count = sum(1 for el in root.iter() if el.tag.endswith("product") and el.attrib.get("id"))
 hdr = open(iq_path, "rb").read(6)
+iq_manifest_xml = None
 if hdr.startswith(b"PK"):
     with zipfile.ZipFile(iq_path, "r") as zf:
         names = zf.namelist()
+        if "manifest.xml" in names:
+            iq_manifest_xml = zf.read("manifest.xml").decode("utf-8", "replace")
 elif hdr.startswith(b"7z\xbc\xaf'\x1c"):
     names = subprocess.check_output(["tar", "-tf", iq_path], text=True).splitlines()
+    if "manifest.xml" in names:
+        iq_manifest_xml = subprocess.check_output(["tar", "-xOf", iq_path, "manifest.xml"], text=True)
 else:
     print(f"[FAIL] {iq_path}: unrecognized Connect IQ archive format", file=sys.stderr)
     sys.exit(1)
@@ -885,6 +922,20 @@ has_sig = any(n.startswith("manifest.sig") for n in names)
 if len(prg_entries) < expected_count or not has_sig:
     print(f"[FAIL] {iq_path}: {len(prg_entries)} .prg build(s) (expected >= {expected_count}), has_sig={has_sig}", file=sys.stderr)
     sys.exit(1)
+if iq_manifest_xml:
+    iq_root = ET.fromstring(iq_manifest_xml)
+    iq_prods = [el for el in iq_root.iter() if el.tag.endswith("product") and el.attrib.get("partNumber")]
+    missing_files = []
+    for el in iq_prods:
+        for attr in ("filename", "settings"):
+            fn = el.attrib.get(attr, "")
+            if fn and fn not in names:
+                missing_files.append(fn)
+        if not el.attrib.get("sig", "").strip():
+            missing_files.append(f"unsigned:{el.attrib.get('partNumber')}")
+    if len(iq_prods) < expected_count or missing_files:
+        print(f"[FAIL] {iq_path}: manifest products={len(iq_prods)} (expected >= {expected_count}) missing/unsigned={missing_files}", file=sys.stderr)
+        sys.exit(1)
 size = os.path.getsize(iq_path)
 print(f"[PASS] {iq_path}: signed Store .iq ({len(prg_entries)} part-number builds across {expected_count} Edge products, {size} bytes)")
 PYEOF
@@ -919,16 +970,18 @@ for dev in $TIER_DEVICES; do
 import os, re, sys
 rc, min_tests, dev = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 out = os.environ.get("TEST_OUT", "")
-m = re.search(r"(PASSED|FAILED)\s*\(\s*passed=(\d+),\s*failed=(\d+),\s*errors=(\d+)\s*\)", out, re.IGNORECASE)
-if not m:
+matches = re.findall(r"(PASSED|FAILED)\s*\(\s*passed=(\d+),\s*failed=(\d+),\s*errors=(\d+)\s*\)", out, re.IGNORECASE)
+if not matches:
     print(out, file=sys.stderr)
     print(f"[FAIL] [{dev}] Could not parse Connect IQ unit-test summary line (rc={rc})", file=sys.stderr)
     sys.exit(1)
-status = m.group(1).upper()
-passed, failed, errors = int(m.group(2)), int(m.group(3)), int(m.group(4))
+status_raw, p_s, f_s, e_s = matches[-1]
+status = status_raw.upper()
+passed, failed, errors = int(p_s), int(f_s), int(e_s)
 # Note: Garmin CIQ SDK 9.3.x `monkeydo -t` returns exit code 1 on macOS even on 100% PASSED runs;
-# enforce parsed PASSED summary + 0 failed + 0 errors + zero unhandled runtime Error/Exception strings.
-if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests or "Stack Overflow" in out or "Out Of Memory" in out:
+# enforce final parsed PASSED summary + 0 failed + 0 errors + zero unhandled runtime Error/Exception strings.
+has_runtime_err = any(tok in out for tok in ("Stack Overflow", "Out Of Memory", "Failed invoking", "Unhandled Exception"))
+if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests or has_runtime_err:
     print(out, file=sys.stderr)
     print(f"[FAIL] [{dev}] VM unit tests failed (rc={rc}, status={status}, passed={passed}, failed={failed}, errors={errors}, min={min_tests})", file=sys.stderr)
     sys.exit(1)

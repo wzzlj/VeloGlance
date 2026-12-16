@@ -14,14 +14,15 @@ class TrendEngine {
 
     private const MAX_VALID_HR = 240;
     private const MAX_VALID_POWER = 2500;
-    private const MAX_HR_GAP_SEC = 10;
+    private const MAX_HR_GAP_MS = 10000;
+    private const MIN_HR_STEP_MS = 1000;
 
     public var hrHist as Array<Number> = new Array<Number>[36];
     public var hrZoneHist as Array<Number> = new Array<Number>[36];
     public var hrHistIdx as Number = 0;
     public var hrHistCnt as Number = 0;
-    private var _hasHrSec as Boolean = false;
-    private var _lastHrSec as Number = 0;
+    private var _hasHrMs as Boolean = false;
+    private var _lastHrMs as Number = 0;
 
     public var pwrHist as Array<Number> = new Array<Number>[44];
     public var pwrZoneHist as Array<Number> = new Array<Number>[44];
@@ -32,31 +33,35 @@ class TrendEngine {
     function reset() as Void {
         hrHistIdx = 0;
         hrHistCnt = 0;
-        _hasHrSec = false;
-        _lastHrSec = 0;
+        _hasHrMs = false;
+        _lastHrMs = 0;
         pwrHistIdx = 0;
         pwrHistCnt = 0;
         _lastPwrSec = -1;
     }
 
-    // 1 Hz wall-clock ring buffer for floating E3 HR trend sparkline (updates live while pausing; expires on >10s dropout)
-    function recordHrSample(hr as Number?, hrZone as Number, wallSec as Number) as Void {
-        if (_hasHrSec) {
-            var gap = wallSec - _lastHrSec;
-            if (gap < 0 || gap > MAX_HR_GAP_SEC) {
+    // 1 Hz wall-clock ring buffer for floating E3 HR trend sparkline (updates live while pausing;
+    // uses raw 32-bit ms deltas so 24.85-day getTimer() wraparound never wipes HR history; expires on >10s dropout)
+    function recordHrSample(hr as Number?, hrZone as Number, wallMs as Number) as Void {
+        if (_hasHrMs) {
+            var gapMs = wallMs - _lastHrMs;
+            if (gapMs < 0 || gapMs > MAX_HR_GAP_MS) {
                 hrHistIdx = 0;
                 hrHistCnt = 0;
-                _hasHrSec = false;
+                _hasHrMs = false;
             }
         }
         if (hr == null || (hr as Number) <= 0 || (hr as Number) > MAX_VALID_HR) {
             return;
         }
-        if (_hasHrSec && wallSec == _lastHrSec) {
-            return;
+        if (_hasHrMs) {
+            var stepMs = wallMs - _lastHrMs;
+            if (stepMs >= 0 && stepMs < MIN_HR_STEP_MS) {
+                return;
+            }
         }
-        _hasHrSec = true;
-        _lastHrSec = wallSec;
+        _hasHrMs = true;
+        _lastHrMs = wallMs;
         hrHist[hrHistIdx] = hr as Number;
         hrZoneHist[hrHistIdx] = (hrZone >= 1 && hrZone <= 5) ? hrZone : 0;
         hrHistIdx = (hrHistIdx + 1) % HR_HIST_SIZE;
@@ -80,6 +85,7 @@ class TrendEngine {
                 if (tSec == 0 || (_lastPwrSec - tSec) > 10) {
                     pwrHistIdx = 0;
                     pwrHistCnt = 0;
+                    _lastPwrSec = -1;
                 } else {
                     // Minor <= 10s Auto Pause snap-back: preserve existing power bars without duplicate push
                     return;

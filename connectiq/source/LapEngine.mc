@@ -180,13 +180,13 @@ class LapEngine {
         _lapStartAscentM = startAscentM;
         _lapPowerWeightedSum = (pwrSum != null && pwrSum == pwrSum && pwrSum >= 0.0d && pwrSum <= 1.0e14d) ? pwrSum : 0.0d;
         _lapPowerTimeMs = (pwrTimeMs != null && pwrTimeMs == pwrTimeMs && pwrTimeMs >= 0.0d && pwrTimeMs <= 1.0e11d) ? pwrTimeMs : 0.0d;
-        if (_lapPowerTimeMs > 0.0d && (_lapPowerWeightedSum / _lapPowerTimeMs) > MAX_VALID_POWER.toDouble()) {
+        if (_lapPowerTimeMs <= 0.0d || (_lapPowerWeightedSum / _lapPowerTimeMs) > MAX_VALID_POWER.toDouble()) {
             _lapPowerWeightedSum = 0.0d;
             _lapPowerTimeMs = 0.0d;
         }
         _lapValidDistM = (validDistM != null && validDistM == validDistM && validDistM >= 0.0d && validDistM <= 1.0e8d) ? validDistM : 0.0d;
         _lapValidTimeMs = (validTimeMs != null && validTimeMs == validTimeMs && validTimeMs >= 0.0d && validTimeMs <= 1.0e11d) ? validTimeMs : 0.0d;
-        if (_lapValidTimeMs > 0.0d && (_lapValidDistM / (_lapValidTimeMs / 1000.0d)) > MAX_VALID_SPEED_MPS.toDouble()) {
+        if (_lapValidTimeMs <= 0.0d || (_lapValidDistM / (_lapValidTimeMs / 1000.0d)) > MAX_VALID_SPEED_MPS.toDouble()) {
             _lapValidDistM = 0.0d;
             _lapValidTimeMs = 0.0d;
         }
@@ -226,11 +226,12 @@ class LapEngine {
         }
 
         // Atomic anchor lock on the first synchronized compute() frame after markLapPending()
-        // Preserves recorded LAP event timestamp if restored after >3s offline gap instead of losing offline lap time.
+        // Preserves exact LAP event timestamp (zero 1..3s delay vs Garmin native Lap Timer) while locking
+        // distance/ascent cleanly and crediting any <=MAX_DT_MS active interval via currentPower & currentSpeed.
         if (_pendingLapAnchor) {
             if (timerMs != null) {
                 var tSafe = (timerMs >= 0) ? timerMs : 0;
-                if (_lapStartTimerMs <= 0 || tSafe <= (_lapStartTimerMs + 3000)) {
+                if (_lapStartTimerMs <= 0 || tSafe < _lapStartTimerMs) {
                     _lapStartTimerMs = tSafe;
                 }
                 if (tSafe > _latestTimerMs) {
@@ -248,6 +249,19 @@ class LapEngine {
                 lapAscentM = (totalAscentM != null) ? 0 : null;
                 lapAvgSpeedKmh = null;
                 lapAvgPower = null;
+                if (isRecording && initLapMs > 0 && initLapMs <= MAX_DT_MS) {
+                    if (currentPower != null && currentPower >= 0 && currentPower <= MAX_VALID_POWER) {
+                        _lapPowerWeightedSum = currentPower.toDouble() * initLapMs.toDouble();
+                        _lapPowerTimeMs = initLapMs.toDouble();
+                        lapAvgPower = currentPower;
+                    }
+                    if (curSpdValid) {
+                        var initSec = initLapMs.toDouble() / 1000.0d;
+                        _lapValidDistM = curSpdVal.toDouble() * initSec;
+                        _lapValidTimeMs = initLapMs.toDouble();
+                        lapAvgSpeedKmh = (curSpdVal * 3.6);
+                    }
+                }
             }
             return;
         }

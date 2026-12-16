@@ -31,6 +31,7 @@ class PowerEngine {
     private var _npFourthSum as Double = 0.0d;
     private var _npSampleCount as Number = 0;
     public var powerActiveSec as Number = 0;
+    public var tssActiveSec as Number = 0;
 
     // Cumulative active seconds per Zwift 6-zone bar slot (raw 1s p > 0, no smoothing/hysteresis skew)
     public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
@@ -49,7 +50,7 @@ class PowerEngine {
     private var _lastTimerSec as Number = -1;
     private var _wasPaused as Boolean = false;
     private var _hasLivePower as Boolean = false;
-    private var _valid3Since as Number = 0;
+    private var _validSince as Number = 0;
     private var _nullSecCount as Number = 0;
 
     function initialize(ftp as Number?, windowSec as Number) {
@@ -134,7 +135,14 @@ class PowerEngine {
             return [true, formatZoneSummary(parsed as Array<Float>)] as Array<Object>;
         }
         var f = (ftp > 0) ? ftp.toFloat() : 250.0;
-        var fb = [f * 0.55, f * 0.75, f * 0.90, f * 1.05, f * 1.20, f * 1.50] as Array<Float>;
+        var fb = [
+            Math.round(f * 0.55).toFloat(),
+            Math.round(f * 0.75).toFloat(),
+            Math.round(f * 0.90).toFloat(),
+            Math.round(f * 1.05).toFloat(),
+            Math.round(f * 1.20).toFloat(),
+            Math.round(f * 1.50).toFloat()
+        ] as Array<Float>;
         return [false, formatZoneSummary(fb)] as Array<Object>;
     }
 
@@ -144,7 +152,7 @@ class PowerEngine {
         }
         var f = (_ftp != null && (_ftp as Float) > 0.0) ? (_ftp as Float) : 250.0;
         for (var i = 0; i < 6; i += 1) {
-            _zoneMaxW[i] = f * DEFAULT_ZONE_RATIOS[i];
+            _zoneMaxW[i] = Math.round(f * DEFAULT_ZONE_RATIOS[i]).toFloat();
         }
         zoneSummaryStr = formatZoneSummary(_zoneMaxW);
     }
@@ -171,11 +179,14 @@ class PowerEngine {
                 if (_windowSec == 1) {
                     displayPower = computeTailMean30(1);
                 } else if (_windowSec == 3) {
-                    displayPower = (power3s != null) ? power3s : computeTailMean30(3);
+                    var n3 = (_validSince > 0 && _validSince < 3) ? _validSince : 3;
+                    displayPower = (power3s != null) ? power3s : computeTailMean30(n3);
                 } else if (_windowSec == 10) {
-                    displayPower = computeTailMean30(10);
+                    var n10 = (_validSince > 0 && _validSince < 10) ? _validSince : 10;
+                    displayPower = computeTailMean30(n10);
                 } else {
-                    displayPower = (power30s != null) ? power30s : computeTailMean30(30);
+                    var n30 = (_validSince > 0 && _validSince < 30) ? _validSince : 30;
+                    displayPower = (power30s != null) ? power30s : computeTailMean30(n30);
                 }
                 refreshCurrentZone();
             } else if (!_hasLivePower) {
@@ -188,7 +199,7 @@ class PowerEngine {
 
     function resetShortWindow() as Void {
         _hasLivePower = false;
-        _valid3Since = 0;
+        _validSince = 0;
         displayPower = null;
         power3s = null;
         power3sZone = 0;
@@ -208,6 +219,7 @@ class PowerEngine {
         _npFourthSum = 0.0d;
         _npSampleCount = 0;
         powerActiveSec = 0;
+        tssActiveSec = 0;
         normalizedPower = null;
         normalizedPowerExact = null;
         npStale = false;
@@ -256,6 +268,17 @@ class PowerEngine {
     }
 
     function restoreNpState(fourthSum as Double?, sampleCount as Number?, npVal as Number?, lastSec as Number?, activeSec as Number?) as Boolean {
+        // Allow early 15..29s checkpoint restore (sampleCount==0) to preserve powerActiveSec before first 30s NP window
+        if (sampleCount != null && sampleCount == 0 && activeSec != null && (activeSec as Number) > 0 && (activeSec as Number) <= 864000) {
+            powerActiveSec = activeSec as Number;
+            tssActiveSec = powerActiveSec;
+            _wasPaused = true;
+            _hasLivePower = false;
+            if (lastSec != null && lastSec >= 0) {
+                _lastTimerSec = lastSec;
+            }
+            return true;
+        }
         if (fourthSum == null || sampleCount == null || sampleCount <= 0 ||
             fourthSum != fourthSum || fourthSum < 0.0d || fourthSum > 1.0e22d) {
             return false;
@@ -274,6 +297,7 @@ class PowerEngine {
         powerActiveSec = (activeSec != null && (activeSec as Number) > 0 && (activeSec as Number) <= 864000)
             ? (activeSec as Number)
             : (sampleCount + 29);
+        tssActiveSec = powerActiveSec;
         normalizedPowerExact = exactNp;
         normalizedPower = recomputed;
         npStale = true;
@@ -292,7 +316,7 @@ class PowerEngine {
         // so Auto Pause snap-backs (<=10s) never double-count or wipe ride NP.
         if (!isRecording || timerMs == null) {
             _wasPaused = true;
-            _valid3Since = 0;
+            _validSince = 0;
             _nullSecCount = 0;
             if (currentPower == null || currentPower < 0 || currentPower > MAX_VALID_POWER) {
                 resetShortWindow();
@@ -400,14 +424,21 @@ class PowerEngine {
             normalizedPower = Math.round(exactNp).toNumber();
             npStale = false;
         }
-        if (_cnt30 > 0) {
-            power30s = Math.round(_sum30.toFloat() / _cnt30.toFloat()).toNumber();
+        // Freeze tssActiveSec while npStale=true so stale pre-restore/pre-dropout NP never inflates TSS during 0W warmup
+        if (!npStale) {
+            tssActiveSec = powerActiveSec;
         }
 
-        // Uniform 3s rolling power derived from the same time-normalized 1 Hz stream (resets cleanly across pauses)
-        _valid3Since += deltaSec;
-        if (_valid3Since > 3) { _valid3Since = 3; }
-        var p3 = computeTailMean30(_valid3Since);
+        // Uniform 3s/10s/30s display power bounded by _validSince so brief dropouts/pauses never mix stale pre-gap samples
+        _validSince += deltaSec;
+        if (_validSince > 30) { _validSince = 30; }
+        if (_cnt30 > 0) {
+            power30s = (_validSince < _cnt30)
+                ? computeTailMean30(_validSince)
+                : Math.round(_sum30.toFloat() / _cnt30.toFloat()).toNumber();
+        }
+        var n3 = (_validSince < 3) ? _validSince : 3;
+        var p3 = computeTailMean30(n3);
         power3s = (p3 != null) ? p3 : p;
         var hasZones = (_hasCustomZones || _ftp != null);
         power3sZone = (power3s != null && (power3s as Number) > 0 && hasZones)
@@ -418,7 +449,8 @@ class PowerEngine {
         if (_windowSec == 1) {
             displayPower = p;
         } else if (_windowSec == 10) {
-            var p10 = computeTailMean30(10);
+            var n10 = (_validSince < 10) ? _validSince : 10;
+            var p10 = computeTailMean30(n10);
             displayPower = (p10 != null) ? p10 : p;
         } else if (_windowSec == 30) {
             displayPower = (power30s != null) ? power30s : p;
