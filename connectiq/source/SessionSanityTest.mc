@@ -53,7 +53,8 @@ module SessionSanityTest {
         }
 
         // 4. GPS teleport spike falls back to spike-filtered segment accumulator (currentSpeedMps)
-        lap.markLap(10000, 100.0, 0);
+        lap.markLapPending(10000);
+        lap.update(10000, 100.0, 10.0, 10.0, 200, 200, 0, true);
         lap.update(11000, 110.0, 10.0, 10.0, 200, 200, 0, true);
         lap.update(12000, 1000.0, 10.0, 10.0, 200, 200, 0, true); // 890m/1s teleport -> fallback to 10m/s = 36 km/h
         if (lap.lapAvgSpeedKmh == null || ((lap.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2) {
@@ -62,7 +63,8 @@ module SessionSanityTest {
         }
 
         // 5. Post-pause first-tick power weighting capped at 1s (matches PowerEngine & WPrimeEngine)
-        lap.markLap(10000, 0.0, 0);
+        lap.markLapPending(10000);
+        lap.update(10000, 0.0, 10.0, 10.0, 200, 200, 0, true);
         lap.update(11000, 10.0, 10.0, 10.0, 200, 200, 0, true); // 1s @ 200W
         lap.update(11000, 10.0, 0.0, 10.0, 0, 200, 0, false);   // pause
         lap.update(13500, 10.0, 10.0, 10.0, 400, 200, 0, true); // dt=2.5s resume -> capped to 1s @ 400W -> avg=300W
@@ -412,7 +414,8 @@ module SessionSanityTest {
         // 2. Direct sub-second markLap() phase skew (t=20750ms, dist=200m -> t=21000ms, dist=210m @ 10m/s)
         var lap2 = new LapEngine();
         lap2.update(20000, 200.0, 10.0, 10.0, 220, 220, 10, true);
-        lap2.markLap(20750, 200.0, 10);
+        lap2.markLapPending(20750);
+        lap2.update(20750, 200.0, 10.0, 10.0, 220, 220, 10, true);
         lap2.update(21000, 210.0, 10.0, 10.0, 220, 220, 10, true); // dDist/dt = 40 m/s > limit -> integrates curSpd 10 m/s
         lap2.update(22000, 220.0, 10.0, 10.0, 220, 220, 10, true);
         if (lap2.lapAvgSpeedKmh == null || ((lap2.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2) {
@@ -429,7 +432,8 @@ module SessionSanityTest {
         var lap = new LapEngine();
         lap.update(29000, 290.0, 10.0, 10.0, 220, 220, 0, true);
         lap.update(30000, 300.0, 10.0, 10.0, 220, 220, 0, true);
-        lap.markLap(30000, 0.0, 0); // Stale 0.0 < 300.0 - 10.0 -> rejected to null
+        lap.markLapPending(30000);
+        lap.update(30000, 0.0, 10.0, 10.0, 220, 220, 0, true);
         for (var s = 1; s <= 10; s += 1) {
             lap.update(30000 + (s * 1000), 300.0 + (s * 10.0), 10.0, 10.0, 220, 220, 0, true);
             if (lap.lapAvgSpeedKmh != null && (lap.lapAvgSpeedKmh as Float) > 38.0) {
@@ -444,7 +448,8 @@ module SessionSanityTest {
 
         // 2. Simulator elapsedDistance inflation (dDist = 30 m/s vs curSpd = 9.0 m/s = 32.4 km/h)
         var lapSim = new LapEngine();
-        lapSim.markLap(10000, 100.0, 0);
+        lapSim.markLapPending(10000);
+        lapSim.update(10000, 100.0, 9.0, 9.0, 210, 210, 0, true);
         for (var k = 1; k <= 5; k += 1) {
             lapSim.update(10000 + (k * 1000), 100.0 + (k * 30.0), 9.0, 9.0, 210, 210, 0, true);
         }
@@ -459,7 +464,8 @@ module SessionSanityTest {
     (:test)
     function testLapPausedGpsDriftNeverPollutesAvgSpeed(logger as Test.Logger) as Boolean {
         var lap = new LapEngine();
-        lap.markLap(10000, 100.0, 0);
+        lap.markLapPending(10000);
+        lap.update(10000, 100.0, 8.0, 8.0, 200, 200, 0, true);
         lap.update(11000, 108.0, 8.0, 8.0, 200, 200, 0, true); // 8.0 m/s = 28.8 km/h
         lap.update(12000, 116.0, 8.0, 8.0, 200, 200, 0, true);
         // Pause & accumulate +20m GPS drift while stopped
@@ -506,7 +512,8 @@ module SessionSanityTest {
         // 30s into Lap 2 at 36.0 km/h (10 m/s) -> save checkpoint -> restore -> climb 2s at 10.8 km/h (3 m/s)
         var s1 = new TelemetrySession();
         s1.clearCheckpoint();
-        s1.lapEngine.markLap(60000, 600.0, 10);
+        s1.lapEngine.markLapPending(60000);
+        s1.lapEngine.update(60000, 600.0, 10.0, 10.0, 250, 250, 10, true);
         for (var i = 1; i <= 30; i += 1) {
             s1.lapEngine.update(60000 + (i * 1000), 600.0 + (i * 10.0), 10.0, 10.0, 250, 250, 10, true);
         }
@@ -556,7 +563,8 @@ module SessionSanityTest {
         // 2. Sub-5s checkpoint (t=2000ms) restores cleanly at t=3000ms (no >5s dead zone)
         var s1 = new TelemetrySession();
         s1.clearCheckpoint();
-        s1.lapEngine.markLap(2000, 20.0, 0);
+        s1.lapEngine.markLapPending(2000);
+        s1.lapEngine.update(2000, 20.0, 10.0, 10.0, 200, 200, 0, true);
         s1.saveCheckpoint(77777, 2000, 2000);
         var s2 = new TelemetrySession();
         var sub5Ok = s2.tryRestoreCheckpoint(77777, 3000, 3000);

@@ -1,16 +1,18 @@
-// [INPUT]: 依赖 Toybox.Activity/Application.Properties/Lang/UserProfile/WatchUi、PowerEngine、TelemetrySession、VeloGlanceView 与 Rez.Strings
-// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 13 项机上三语 Menu2 界面
+// [INPUT]: 依赖 Toybox.Application.Properties/Lang/WatchUi、PowerEngine、TelemetrySession、VeloGlanceView 与 Rez.Strings
+// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 15 项机上三语 Menu2 界面
 // [POS]: connectiq/source 的机上设置界面模块，由 VeloGlanceApp.getSettingsView 按需实例化（不常驻 DataField 堆内存）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
-import Toybox.Activity;
 import Toybox.Application.Properties;
 import Toybox.Lang;
-import Toybox.UserProfile;
 import Toybox.WatchUi;
 
 // On-device native Menu2 settings screen kept 1:1 identical in order, titles & option labels with settings.xml.
 class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
+    static const TOP_TIME_CHOICES = [
+        TelemetrySession.TOP_TIME_LAP_RIDE,
+        TelemetrySession.TOP_TIME_RIDE_ELAPSED
+    ];
     static const WIN_CHOICES = [3, 1, 10, 30];
     static const SPEED_LEFT_CHOICES = [
         TelemetrySession.SPEED_LEFT_LP,
@@ -30,6 +32,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         TelemetrySession.PSUB_NP,
         TelemetrySession.PSUB_AP,
         TelemetrySession.PSUB_LP,
+        TelemetrySession.PSUB_WKG,
         TelemetrySession.PSUB_WPRIME,
         TelemetrySession.PSUB_30S,
         TelemetrySession.PSUB_MAX,
@@ -54,7 +57,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         Menu2.initialize({ :title => WatchUi.loadResource(Rez.Strings.SettingsTitle) as String });
 
         var profileInfo = readNativeProfileStrings();
-        // 1-2. Strictly read-only Garmin native FTP & custom power zones
+        // 1-3. Strictly read-only Garmin native FTP, custom power zones & weight
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.FtpTitle) as String,
             profileInfo[0],
@@ -67,8 +70,23 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             :detectedPowerZones,
             null
         ));
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.WeightTitle) as String,
+            profileInfo[2],
+            :detectedWeight,
+            null
+        ));
 
-        // 3. Primary Power Window (3s / 1s / 10s / 30s)
+        // 4. Top Bar Time Mode (Lap / Ride ↔ Ride / Total)
+        var topMode = TelemetrySession.resolveBoundedProp("topTimeMode", TelemetrySession.TOP_TIME_LAP_RIDE, 0, 1);
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.TopTimeTitle) as String,
+            formatTopTimeLabel(topMode),
+            :topTimeMode,
+            null
+        ));
+
+        // 5. Primary Power Window (3s / 1s / 10s / 30s)
         var win = TelemetrySession.resolvePowerWindowProp();
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerModeTitle) as String,
@@ -95,22 +113,22 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 6-8. Power Sub-Row Left / Mid / Right (unified 11-option pool)
-        var pLeft = TelemetrySession.resolveBoundedProp("powerSubLeft", TelemetrySession.PSUB_NP, 0, 10);
+        // 8-10. Power Sub-Row Left / Mid / Right (unified 12-option pool)
+        var pLeft = TelemetrySession.resolveBoundedProp("powerSubLeft", TelemetrySession.PSUB_NP, 0, 11);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubLeftTitle) as String,
             formatPowerSubLabel(pLeft),
             :powerSubLeft,
             null
         ));
-        var pMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 10);
+        var pMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 11);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubMidTitle) as String,
             formatPowerSubLabel(pMid),
             :powerSubMid,
             null
         ));
-        var pRight = TelemetrySession.resolveBoundedProp("powerSubRight", TelemetrySession.PSUB_WPRIME, 0, 10);
+        var pRight = TelemetrySession.resolveBoundedProp("powerSubRight", TelemetrySession.PSUB_WPRIME, 0, 11);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.PowerSubRightTitle) as String,
             formatPowerSubLabel(pRight),
@@ -163,37 +181,25 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     }
 
     static function readNativeProfileStrings() as Array<String> {
-        var ftp = 250;
-        var isNativeFtp = false;
-        if (UserProfile has :getFunctionalThresholdPower) {
-            try {
-                var rawFtp = UserProfile.getFunctionalThresholdPower(Activity.SPORT_CYCLING);
-                if (rawFtp != null && (rawFtp as Number) >= 50 && (rawFtp as Number) <= 600) {
-                    ftp = rawFtp as Number;
-                    isNativeFtp = true;
-                }
-            } catch (e) {}
-        }
+        var profile = TelemetrySession.readNativeFtpAndZones();
+        var ftp = profile[0] as Number;
+        var isNativeFtp = profile[1] as Boolean;
+        var rawZones = profile[2] as Array<Number>?;
         var garminTag = WatchUi.loadResource(Rez.Strings.SourceGarmin) as String;
         var defTag = WatchUi.loadResource(Rez.Strings.SourceDefault) as String;
         var autoTag = WatchUi.loadResource(Rez.Strings.SourceAuto) as String;
+        var unsetTag = WatchUi.loadResource(Rez.Strings.SourceUnset) as String;
         var ftpStr = TelemetrySession.formatNativeFtpStr(ftp, isNativeFtp, garminTag, defTag);
 
-        var rawZones = null as Array<Number>?;
-        if (UserProfile has :getPowerZones) {
-            try {
-                rawZones = UserProfile.getPowerZones(Activity.SPORT_CYCLING);
-            } catch (e) {
-                rawZones = null;
-            }
-        }
         // Static zero-allocation summary synced back to Mobile Properties for 1:1 parity
         var zRes = PowerEngine.summarizeZones(ftp, rawZones);
         var isNativeZones = zRes[0] as Boolean;
         var zoneStr = TelemetrySession.formatNativeZonesStr(zRes[1] as String, isNativeZones, garminTag, autoTag);
+        var weightStr = TelemetrySession.formatNativeWeightStr(TelemetrySession.readNativeWeightKg(), garminTag, unsetTag);
         TelemetrySession.syncReadOnlyProp("detectedFtp", ftpStr);
         TelemetrySession.syncReadOnlyProp("detectedPowerZones", zoneStr);
-        return [ftpStr, zoneStr] as Array<String>;
+        TelemetrySession.syncReadOnlyProp("detectedWeight", weightStr);
+        return [ftpStr, zoneStr, weightStr] as Array<String>;
     }
 
     static function readCpNorm() as Number {
@@ -218,6 +224,12 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             }
         }
         return choices[0];
+    }
+
+    static function formatTopTimeLabel(mode as Number) as String {
+        return WatchUi.loadResource(
+            (mode == TelemetrySession.TOP_TIME_RIDE_ELAPSED) ? Rez.Strings.TopTimeRideElapsed : Rez.Strings.TopTimeLapRide
+        ) as String;
     }
 
     static function formatWindowLabel(win as Number) as String {
@@ -251,6 +263,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     static function formatPowerSubLabel(mode as Number) as String {
         if (mode == TelemetrySession.PSUB_AP)     { return WatchUi.loadResource(Rez.Strings.PSubAp) as String; }
         if (mode == TelemetrySession.PSUB_LP)     { return WatchUi.loadResource(Rez.Strings.PSubLp) as String; }
+        if (mode == TelemetrySession.PSUB_WKG)    { return WatchUi.loadResource(Rez.Strings.PSubWkg) as String; }
         if (mode == TelemetrySession.PSUB_WPRIME) { return WatchUi.loadResource(Rez.Strings.PSubWPrime) as String; }
         if (mode == TelemetrySession.PSUB_30S)    { return WatchUi.loadResource(Rez.Strings.PSub30s) as String; }
         if (mode == TelemetrySession.PSUB_MAX)    { return WatchUi.loadResource(Rez.Strings.PSubMax) as String; }
@@ -281,7 +294,6 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
 
 class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
     private var _view as VeloGlanceView?;
-    private var _dirty as Boolean = false;
 
     function initialize(view as VeloGlanceView?) {
         Menu2InputDelegate.initialize();
@@ -290,11 +302,16 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
-        if (id == :detectedFtp || id == :detectedPowerZones) {
+        if (id == :detectedFtp || id == :detectedPowerZones || id == :detectedWeight) {
             return;
         }
         var saved = false;
-        if (id == :powerWindow) {
+        if (id == :topTimeMode) {
+            var cur = TelemetrySession.resolveBoundedProp("topTimeMode", 0, 0, 1);
+            var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.TOP_TIME_CHOICES);
+            saved = writeProp("topTimeMode", nxt);
+            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatTopTimeLabel(nxt)); }
+        } else if (id == :powerWindow) {
             var cur = TelemetrySession.resolvePowerWindowProp();
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.WIN_CHOICES);
             saved = writeProp("powerWindow", nxt);
@@ -335,17 +352,13 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             saved = writeProp("wPrimeJoules", nxt);
             if (saved) { item.setSubLabel(nxt.format("%d") + " J"); }
         }
-        if (saved) {
-            _dirty = true;
-            if (_view != null) {
-                (_view as VeloGlanceView).reloadSettings();
-                _dirty = false;
-            }
+        if (saved && _view != null) {
+            (_view as VeloGlanceView).reloadSettings();
         }
     }
 
     private function cyclePowerSub(item as WatchUi.MenuItem, key as String, defVal as Number) as Boolean {
-        var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 10);
+        var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 11);
         var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.PSUB_CHOICES);
         if (writeProp(key, nxt)) {
             item.setSubLabel(VeloGlanceSettingsMenu.formatPowerSubLabel(nxt));
@@ -365,10 +378,6 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
     }
 
     function onBack() as Void {
-        if (_dirty && _view != null) {
-            (_view as VeloGlanceView).reloadSettings();
-            _dirty = false;
-        }
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }
 

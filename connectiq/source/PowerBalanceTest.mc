@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Application.Properties/Lang/Math/Test 与 PowerBalanceEngine、EnvironmentEngine、GradeEngine、PowerEngine、WPrimeEngine、LapEngine、TrendEngine、PowerDeckRenderer、VectorIcons、TelemetrySession、VeloGlanceSettingsMenu
-// [OUTPUT]: 导出 PowerBalanceTest 模块，提供 16 项多槽位、气象、待机 6 色预览条、v2.6.6 四路终审回归与 13 项设置循环测试
+// [OUTPUT]: 导出 PowerBalanceTest 模块，提供 16 项多槽位、气象、待机 6 色预览条、v2.6.6 四路终审回归与 15 项设置循环测试
 // [POS]: connectiq/source 的多槽位、环境气象、波形缓冲与终审回归单元测试集，与 SpeedSanityTest、SessionSanityTest 共同构成 VM 质量门禁
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -84,12 +84,13 @@ module PowerBalanceTest {
 
     (:test)
     function testUnifiedSlotsAndSettingsParityCycles(logger as Test.Logger) as Boolean {
+        var origTop = TelemetrySession.resolveBoundedProp("topTimeMode", 0, 0, 1);
         var origWin = TelemetrySession.resolvePowerWindowProp();
         var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 1);
         var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
-        var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 10);
-        var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 10);
-        var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 10);
+        var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 11);
+        var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 11);
+        var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 11);
         var origSpark = TelemetrySession.resolveBoundedProp("sparklineMode", 0, 0, 1);
         var origBM = TelemetrySession.resolveBoundedProp("bottomMid", 0, 0, 5);
         var origBR = TelemetrySession.resolveBoundedProp("bottomRight", 1, 0, 5);
@@ -165,22 +166,32 @@ module PowerBalanceTest {
             }
         }
 
-        // 4. On-device Menu2 full cycles (4-win, 11-Power w/ AP right after NP, 6-Bottom, 4-Grade, 2-Spark, 2-Speed)
+        // 4. On-device Menu2 full cycles (2-Top, 4-win, 12-Power w/ AP & W/kg, 6-Bottom, 4-Grade, 2-Spark, 2-Speed)
         if (ok) {
             if (VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_NP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_AP ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_AP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_LP) {
-                ok = false; err = "Expected PSUB_AP ordered directly after PSUB_NP";
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_AP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_LP ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_LP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_WKG ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_WKG, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_WPRIME) {
+                ok = false; err = "Expected PSUB_AP after NP and PSUB_WKG after LP";
             }
         }
         if (ok) {
             var curP = TelemetrySession.PSUB_NP;
-            for (var k = 0; k < 11; k += 1) {
+            for (var k = 0; k < 12; k += 1) {
                 if (VeloGlanceSettingsMenu.formatPowerSubLabel(curP).length() == 0) {
                     ok = false; err = "Empty power sub label for " + curP; break;
                 }
                 curP = VeloGlanceSettingsMenu.nextInCycle(curP, VeloGlanceSettingsMenu.PSUB_CHOICES);
             }
-            if (ok && curP != TelemetrySession.PSUB_NP) { ok = false; err = "11-step PSUB_CHOICES did not wrap"; }
+            if (ok && curP != TelemetrySession.PSUB_NP) { ok = false; err = "12-step PSUB_CHOICES did not wrap"; }
+        }
+        if (ok) {
+            if (VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.TOP_TIME_LAP_RIDE, VeloGlanceSettingsMenu.TOP_TIME_CHOICES) != TelemetrySession.TOP_TIME_RIDE_ELAPSED ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.TOP_TIME_RIDE_ELAPSED, VeloGlanceSettingsMenu.TOP_TIME_CHOICES) != TelemetrySession.TOP_TIME_LAP_RIDE ||
+                VeloGlanceSettingsMenu.formatTopTimeLabel(0).length() == 0 ||
+                VeloGlanceSettingsMenu.formatTopTimeLabel(1).length() == 0) {
+                ok = false; err = "Invalid TOP_TIME_CHOICES cycle or empty label";
+            }
         }
         if (ok) {
             var curB = TelemetrySession.BOT_ASCENT;
@@ -210,6 +221,7 @@ module PowerBalanceTest {
             }
         }
 
+        Properties.setValue("topTimeMode", origTop);
         Properties.setValue("powerWindow", origWin);
         Properties.setValue("speedSubLeft", origSpdL);
         Properties.setValue("gradeSubSlot", origGrade);
@@ -254,20 +266,20 @@ module PowerBalanceTest {
             return false;
         }
 
-        var g2x = EnvironmentEngine.sanitizeGear(2, 2, 1, 3, 2);
-        var gRear = EnvironmentEngine.sanitizeGear(9, 12, 7, 13, 12);
-        var gNoMax = EnvironmentEngine.sanitizeGear(11, null, 7, 13, 12);
-        var gBad = EnvironmentEngine.sanitizeGear(0, 12, 7, 13, 12);
-        var gSentinel = EnvironmentEngine.sanitizeGear(255, 12, 7, 13, 12);
-        if (g2x[0] != 2 || g2x[1] != 2 ||
-            gRear[0] != 9 || gRear[1] != 12 ||
-            gNoMax[0] != 11 || gNoMax[1] != 12 ||
-            gBad[0] != null || gSentinel[0] != null) {
-            logger.error("Unexpected sanitizeGear boundary output");
+        var gFIdx = EnvironmentEngine.sanitizeGearIdx(2, 3);
+        var gFMax = EnvironmentEngine.sanitizeGearMax(gFIdx, 2, 1, 3, 2);
+        var gRIdx = EnvironmentEngine.sanitizeGearIdx(9, 13);
+        var gRMax = EnvironmentEngine.sanitizeGearMax(gRIdx, 12, 7, 13, 12);
+        var gNoMax = EnvironmentEngine.sanitizeGearMax(EnvironmentEngine.sanitizeGearIdx(11, 13), null, 7, 13, 12);
+        if (gFIdx != 2 || gFMax != 2 || gRIdx != 9 || gRMax != 12 || gNoMax != 12 ||
+            EnvironmentEngine.sanitizeGearIdx(0, 13) != null ||
+            EnvironmentEngine.sanitizeGearIdx(255, 13) != null ||
+            !EnvironmentEngine.formatGearText(2, 2, 9, 12, "G").equals("G2-9") ||
+            !EnvironmentEngine.formatGearText(null, 1, 7, 12, "").equals("7/12")) {
+            logger.error("Unexpected gear sanitize/format output");
             return false;
         }
-
-        logger.debug("IF/TSS math, exact NP restore & electronic shifting sanitizeGear passed");
+        logger.debug("IF/TSS math, exact NP restore & electronic shifting gear helpers passed");
         return true;
     }
 
@@ -548,7 +560,8 @@ module PowerBalanceTest {
     function testP1SymmetricLapGpsPendingRestoreAndGradeTimeout(logger as Test.Logger) as Boolean {
         // 1. Tree-cover 0.5 Hz GPS quantization ([0m, 20m] alternating at 10 m/s = 36 km/h) MUST NOT bias Lap 2 speed down 50%
         var lap = new LapEngine();
-        lap.markLap(10000, 100.0, 0);
+        lap.markLapPending(10000);
+        lap.update(10000, 100.0, 10.0, 10.0, 220, 220, 0, true);
         var dist = 100.0;
         for (var i = 1; i <= 10; i += 1) {
             if ((i % 2) == 0) { dist += 20.0; }
@@ -710,11 +723,15 @@ module PowerBalanceTest {
         var pe2 = new PowerEngine(250, 10);
         pe2.restoreNpState(8100000000.0d, 1, 300, 100, 100);
         for (var s = 1; s <= 15; s += 1) { pe2.update(0, (100 + s) * 1000, true); }
-        if (!pe2.npStale || pe2.tssActiveSec != 100 || pe2.powerActiveSec != 115) { return false; }
+        if (!pe2.npStale || pe2.tssActiveSec != 100 || pe2.powerActiveSec != 115 || (pe2.exportNpState()[4] as Number) != 100) { return false; }
         var pe3 = new PowerEngine(250, 10);
         for (var k = 1; k <= 15; k += 1) { pe3.update(300, k * 1000, true); }
         pe3.update(null, 16000, true); pe3.update(null, 17000, true); pe3.update(0, 18000, true);
         if (pe3.displayPower != 0 || pe3.power30s != 0) { logger.error("Short dropout bleed"); return false; }
+        pe3.update(0, 18000, false); pe3.update(450, 18500, true);
+        if (pe3.displayPower != 450) { logger.error("Same-sec resume freeze"); return false; }
+        pe3.setConfig(100, 10);
+        if (pe3.power3sZone <= 0) { logger.error("power3sZone stale after setConfig"); return false; }
         pe3.resetAll(); pe3.setConfig(250, 1); pe3.update(138, 1000, true);
         return (pe3.currentZone == 1 && pe3.zoneSec[0] == 1);
     }
@@ -754,6 +771,12 @@ module PowerBalanceTest {
         tr.recordPowerSample(null, 0, 1, true);
         tr.recordPowerSample(220, 3, 45, true);
         if (tr.pwrHistCnt != 1 || tr.pwrHist[0] != 220) { logger.error("Power rollback failed"); return false; }
+        tr.recordPowerSample(260, 4, 200, true);
+        if (tr.pwrHistCnt != 1 || tr.pwrHist[0] != 260) { logger.error("Power fwd jump failed"); return false; }
+        var ge = new GradeEngine();
+        ge.update(12000.0, 100.0, 10.0, 1000, true);
+        ge.update(100.0, 100.0, 45.0, 2000, true);
+        if (ge.gradePercent != null || ge.vamMph != null) { logger.error("Grade bound mismatch"); return false; }
         var cpArr = VeloGlanceSettingsMenu.CP_CHOICES;
         var wpArr = VeloGlanceSettingsMenu.WP_CHOICES;
         return (cpArr[0] == 0 && cpArr[1] == 50 && cpArr[cpArr.size() - 1] == 600 &&

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang、TelemetrySession、RenderMetrics 响应式度量与 LayoutMetrics 调色板常量
-// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条含待机 6 色均分预览、固定右锚点防抖 drawHero 与三槽统一 11 项 drawSubRow），严控 DataField VM 栈深度
+// [OUTPUT]: 导出无状态 PowerDeckRenderer 模块（自适应 Zwift 6 区时间堆叠条含待机 6 色均分预览、固定右锚点防抖 drawHero 与三槽统一 12 项 drawSubRow），严控 DataField VM 栈深度
 // [POS]: connectiq/source 的功率主区专用渲染模块，由 VeloGlanceView.onUpdate 直接扁平调度（含紧凑分屏顶条）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -316,7 +316,7 @@ module PowerDeckRenderer {
         dc.drawText(rightColCx, unitY, rm.fLbl, rm.winUnitStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // Resolves any of the 11 unified Power Sub-Row metrics into a pre-allocated scratch descriptor (0 heap allocs)
+    // Resolves any of the 12 unified Power Sub-Row metrics into a pre-allocated scratch descriptor (0 heap allocs)
     function fillSubSlot(
         mode as Number,
         session as TelemetrySession,
@@ -359,14 +359,9 @@ module PowerDeckRenderer {
         } else if (mode == TelemetrySession.PSUB_GEAR) {
             out[0] = "G";
             out[1] = rm.wGearMicro;
-            if (session.rearGearIdx != null) {
-                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                    out[2] = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
-                } else {
-                    var rMax = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-                    out[2] = (session.rearGearIdx as Number).format("%d") + "/" + rMax.format("%d");
-                }
-            }
+            out[2] = EnvironmentEngine.formatGearText(
+                session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, ""
+            );
         } else if (mode == TelemetrySession.PSUB_IF) {
             out[0] = "IF";
             out[1] = rm.wIfMicro;
@@ -382,6 +377,12 @@ module PowerDeckRenderer {
                 out[2] = (session.caloriesVal as Number).format("%d");
                 out[3] = "kcal";
                 out[4] = rm.wKcalMicro;
+            }
+        } else if (mode == TelemetrySession.PSUB_WKG) {
+            if (session.wkgVal != null) {
+                out[2] = (session.wkgVal as Float).format("%.1f");
+                out[3] = "W/kg";
+                out[4] = rm.wWkgMicro;
             }
         } else {
             out[0] = "NP";
@@ -448,7 +449,7 @@ module PowerDeckRenderer {
         return contentW;
     }
 
-    // 3b. Power Sub-Row: unified 3-slot vertical-pipe telemetry (Left / Mid / Right each select any of 11 metrics)
+    // 3b. Power Sub-Row: unified 3-slot vertical-pipe telemetry (Left / Mid / Right each select any of 12 metrics)
     function drawSubRow(
         dc as Graphics.Dc,
         session as TelemetrySession,

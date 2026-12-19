@@ -399,8 +399,7 @@ module VectorIcons {
         isNight as Boolean,
         rm as RenderMetrics
     ) as Void {
-        var availW = boxR - boxL;
-        if (availW < 20) { return; }
+        if ((boxR - boxL) < 20) { return; }
 
         // 1x drivetrain detection (SRAM AXS XPLR/Eagle, Campagnolo Ekar): no front derailleur -> single active chainring
         var isSingle1x = (rearIdx != null && frontIdx == null && (frontMax == null || (frontMax as Number) <= 1));
@@ -412,19 +411,14 @@ module VectorIcons {
             : 12;
 
         var hiPop = rm.sx(3);
-        var capH = rm.sx(18);
-        if (maxH < capH) { capH = maxH; }
-        var baseMaxH = capH - hiPop;
+        var baseMaxH = ((maxH < rm.sx(18)) ? maxH : rm.sx(18)) - hiPop;
         var baseMinH = rm.sx(3);
         if (baseMaxH < baseMinH + 2) {
             baseMinH = (baseMaxH > 3) ? (baseMaxH - 2) : 1;
         }
 
-        var gapFR = rm.sx(4);
-        var fBarW = rm.sx(5);
-        var fGap = rm.sx(2);
-        var fTotalW = (fMax * fBarW) + ((fMax - 1) * fGap);
-        var rAvail = availW - fTotalW - gapFR;
+        var fTotalW = (fMax * rm.sx(5)) + ((fMax - 1) * rm.sx(2));
+        var rAvail = (boxR - boxL) - fTotalW - rm.sx(4);
         if (rAvail < rMax) { return; }
 
         var rGap = (rAvail >= 76) ? 2 : 1;
@@ -434,12 +428,9 @@ module VectorIcons {
             rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
             if (rBarW < 1) { rBarW = 1; }
         }
-        var maxRBarW = rm.sx(4);
-        if (rBarW > maxRBarW) { rBarW = maxRBarW; }
-        var rTotalW = (rMax * rBarW) + ((rMax - 1) * rGap);
+        if (rBarW > rm.sx(4)) { rBarW = rm.sx(4); }
 
-        var totalW = fTotalW + gapFR + rTotalW;
-        var startX = boxR - totalW;
+        var startX = boxR - (fTotalW + rm.sx(4) + (rMax * rBarW) + ((rMax - 1) * rGap));
         if (startX < boxL) { startX = boxL; }
 
         var activeCol = isNight ? LayoutMetrics.NIGHT_GEAR_ACTIVE : LayoutMetrics.DAY_GEAR_ACTIVE;
@@ -450,21 +441,27 @@ module VectorIcons {
             var fh = (fMax == 1)
                 ? baseMaxH
                 : (baseMinH + Math.round(((baseMaxH - baseMinH) * (58 + ((f - 1) * 42) / (fMax - 1))).toFloat() / 100.0).toNumber());
-            var isActF = isSingle1x || (frontIdx != null && (frontIdx as Number) == f);
-            if (isActF) { fh += hiPop; }
-            dc.setColor(isActF ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(cx, baseY - fh, fBarW, fh);
-            cx += fBarW + fGap;
+            if (isSingle1x || (frontIdx != null && (frontIdx as Number) == f)) {
+                fh += hiPop;
+                dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
+            } else {
+                dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+            }
+            dc.fillRectangle(cx, baseY - fh, rm.sx(5), fh);
+            cx += rm.sx(5) + rm.sx(2);
         }
 
-        cx = startX + fTotalW + gapFR;
+        cx = startX + fTotalW + rm.sx(4);
 
         // Right: rear cassette strictly tapered bar-by-bar from largest cog (1, left) down to smallest cog (rMax, right)
         for (var r = 1; r <= rMax; r += 1) {
             var rh = computeCassetteBarHeight(r, rMax, baseMaxH, baseMinH);
-            var isActR = (rearIdx != null && (rearIdx as Number) == r);
-            if (isActR) { rh += hiPop; }
-            dc.setColor(isActR ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            if (rearIdx != null && (rearIdx as Number) == r) {
+                rh += hiPop;
+                dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
+            } else {
+                dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+            }
             dc.fillRectangle(cx, baseY - rh, rBarW, rh);
             cx += rBarW + rGap;
         }

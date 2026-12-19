@@ -58,11 +58,12 @@ module SpeedSanityTest {
         lap.update(1000, 100.0, 10.0, 10.0, 250, 250, 10, true);
         lap.update(2000, 110.0, 10.0, 10.0, 250, 250, 15, true);
         // Sub-second lap mark with exact fresh boundary -> switches to Lap 2+ local speed & power
-        lap.markLap(2500, 115.0, 18);
+        lap.markLapPending(2500);
         if (lap.lapAvgSpeedKmh != null || lap.lapAvgPower != null || lap.lapTimeSec != 0 || lap.lapAscentM != 0) {
-            logger.error("Expected markLap() to reset lap metrics");
+            logger.error("Expected markLapPending() to reset lap metrics");
             return false;
         }
+        lap.update(2500, 115.0, 10.0, 5.0, 180, 240, 18, true);
         lap.update(3000, 120.0, 10.0, 5.0, 180, 240, 23, true); // Lap 2 ignores ride nativeAvgSpeed=5 & nativeAvgPower=240
         if (lap.lapAvgPower != 180 || lap.lapAscentM != 5 ||
             lap.lapAvgSpeedKmh == null || ((lap.lapAvgSpeedKmh as Float) - 36.0).abs() > 0.2 ||
@@ -71,7 +72,8 @@ module SpeedSanityTest {
             return false;
         }
         // Lap mark with null ascent/distance must NOT copy stale pre-lap values
-        lap.markLap(4000, null, null);
+        lap.markLapPending(4000);
+        lap.update(4000, null, 10.0, 10.0, 200, 220, null, true);
         if (lap.lapAscentM != null || lap.lapDistanceKm != null) {
             logger.error("Expected null lap boundary fields to stay null until first post-lap tick");
             return false;
@@ -269,7 +271,8 @@ module SpeedSanityTest {
             wp.update(300, s * 1000, s * 1000, true, false); // -2500J = 75%
         }
         var lap = new LapEngine();
-        lap.markLap(10000, 500.0, 20);
+        lap.markLapPending(10000);
+        lap.update(10000, 500.0, 10.0, 10.0, 240, 200, 20, true);
         lap.update(20000, 600.0, 10.0, 10.0, 240, 200, 25, true);
 
         var npArr = pe.exportNpState();
@@ -393,7 +396,7 @@ module SpeedSanityTest {
             logger.error("Expected fresh LapEngine to report isLap1()=true");
             return false;
         }
-        lap.markLap(10000, 100.0, 5);
+        lap.markLapPending(10000);
         if (lap.isLap1()) {
             logger.error("Expected marked lap to report isLap1()=false");
             return false;
@@ -690,8 +693,8 @@ module SpeedSanityTest {
             return false;
         }
         var prof = VeloGlanceSettingsMenu.readNativeProfileStrings();
-        if (prof.size() != 2 || prof[0].find("W") == null || prof[1].find("W") == null) {
-            logger.error("Expected readNativeProfileStrings() to return live FTP & power zone summaries");
+        if (prof.size() != 3 || prof[0].find("W") == null || prof[1].find("W") == null || prof[2].length() == 0) {
+            logger.error("Expected readNativeProfileStrings() to return live FTP, power zone & weight summaries");
             return false;
         }
         if (VeloGlanceSettingsMenu.nextInCycle(3, VeloGlanceSettingsMenu.WIN_CHOICES) != 1 ||
@@ -741,7 +744,7 @@ module SpeedSanityTest {
     function testV251LegacyMigrationAndLocalizedSourceTags(logger as Test.Logger) as Boolean {
         var origVer = TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0);
         var origOld = TelemetrySession.coerceNumberProp(Properties.getValue("powerSubSlot"), -1);
-        var origMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 10);
+        var origMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 11);
         var ok = true;
         var err = "";
 

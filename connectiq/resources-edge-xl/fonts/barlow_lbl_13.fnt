@@ -1,7 +1,7 @@
 info face="BarlowBoldItalic" size=21 bold=1 italic=1 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=2,2 outline=0
-common lineHeight=29 base=22 scaleW=939 scaleH=28 pages=1 packed=0 alphaChnl=0 redChnl=4 greenChnl=4 blueChnl=4
+common lineHeight=29 base=22 scaleW=956 scaleH=28 pages=1 packed=0 alphaChnl=0 redChnl=4 greenChnl=4 blueChnl=4
 page id=0 file="barlow_lbl_13.png"
-chars count=57
+chars count=58
 char id=48 x=2 y=2 width=15 height=22 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
 char id=49 x=19 y=2 width=8 height=21 xoffset=1 yoffset=1 xadvance=10 page=0 chnl=15
 char id=50 x=29 y=2 width=16 height=21 xoffset=0 yoffset=1 xadvance=16 page=0 chnl=15
@@ -51,11 +51,12 @@ char id=97 x=752 y=2 width=15 height=15 xoffset=0 yoffset=7 xadvance=15 page=0 c
 char id=98 x=769 y=2 width=15 height=21 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
 char id=99 x=786 y=2 width=14 height=15 xoffset=0 yoffset=7 xadvance=14 page=0 chnl=15
 char id=102 x=802 y=2 width=11 height=21 xoffset=0 yoffset=1 xadvance=11 page=0 chnl=15
-char id=104 x=815 y=2 width=15 height=21 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
-char id=105 x=832 y=2 width=8 height=21 xoffset=0 yoffset=1 xadvance=8 page=0 chnl=15
-char id=107 x=842 y=2 width=15 height=21 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
-char id=108 x=859 y=2 width=7 height=21 xoffset=0 yoffset=1 xadvance=7 page=0 chnl=15
-char id=109 x=868 y=2 width=23 height=15 xoffset=0 yoffset=7 xadvance=23 page=0 chnl=15
-char id=112 x=893 y=2 width=16 height=21 xoffset=0 yoffset=7 xadvance=16 page=0 chnl=15
-char id=115 x=911 y=2 width=14 height=15 xoffset=0 yoffset=7 xadvance=14 page=0 chnl=15
-char id=116 x=927 y=2 width=10 height=19 xoffset=0 yoffset=3 xadvance=10 page=0 chnl=15
+char id=103 x=815 y=2 width=15 height=21 xoffset=0 yoffset=7 xadvance=15 page=0 chnl=15
+char id=104 x=832 y=2 width=15 height=21 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
+char id=105 x=849 y=2 width=8 height=21 xoffset=0 yoffset=1 xadvance=8 page=0 chnl=15
+char id=107 x=859 y=2 width=15 height=21 xoffset=0 yoffset=1 xadvance=15 page=0 chnl=15
+char id=108 x=876 y=2 width=7 height=21 xoffset=0 yoffset=1 xadvance=7 page=0 chnl=15
+char id=109 x=885 y=2 width=23 height=15 xoffset=0 yoffset=7 xadvance=23 page=0 chnl=15
+char id=112 x=910 y=2 width=16 height=21 xoffset=0 yoffset=7 xadvance=16 page=0 chnl=15
+char id=115 x=928 y=2 width=14 height=15 xoffset=0 yoffset=7 xadvance=14 page=0 chnl=15
+char id=116 x=944 y=2 width=10 height=19 xoffset=0 yoffset=3 xadvance=10 page=0 chnl=15

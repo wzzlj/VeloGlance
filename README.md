@@ -20,7 +20,7 @@
 ## 核心特性 / Features
 
 - **纯黑精简顶栏 + 2 px 斜切实时速度条**：
-  - 白天 `#000000` 纯黑顶栏（`23 px`）无缝融入 Edge 540 物理黑色玻璃边框，左侧 18 px 粗斜体全尺寸当前时间（1 Hz 实时同步系统 12/24 小时制；12 小时制贴底附 8 px 小字 `AM`/`PM` 且主时钟永不缩字），右侧 `圈时间 / 骑行时间`（圈时间 `≥ 1h` 采用佳明原生左上角 8 px 上标小时 `¹04:12` 与右侧 `H:MM:SS` 一眼区分）。
+  - 白天 `#000000` 纯黑顶栏（`23 px`）无缝融入 Edge 540 物理黑色玻璃边框，左侧 18 px 粗斜体全尺寸当前时间（自动同步系统 12/24 小时制，15 秒节流轮询；12 小时制贴底附 8 px 小字 `AM`/`PM` 且主时钟永不缩字），右侧 `圈时间 / 骑行时间`（圈时间 `≥ 1h` 采用佳明原生左上角 8 px 上标小时 `¹04:12` 与右侧 `H:MM:SS` 一眼区分）。
   - 顶栏正下方紧贴 **2 px 右端斜切实时速度条**（`0–50 km/h` 动态比例推进），采用纯 64 色高可见亮绿（白天 `0x00FF00` / 夜间 `0x55FF55`）。
 - **纯白无卡片速左坡右双区（公/英制自适应）**：
   - 左侧：`44 px` 赛车斜体 **Barlow Bold** 实时速度 + 叠排斜体 `km /h`（英制自动切 `mi /h`，分屏自动切 `mph`），正下方斜杠行 `LP / AVG`（单圈均速 / 全程均速，常规骑速保持 14 px 清晰字号，`≥ 100` 自动切整数防越界）。
@@ -71,6 +71,7 @@ veloglance-540/
     ├── source/                      # 模块化视图、响应式渲染层、TelemetrySession、七大引擎与 51 项 VM 单测
     ├── resources/                   # 英文设置项、35x35 图标与 Tier S (246x322) 9 套斜体 BMFont
     ├── resources-zhs/               # 简体中文设置项字符串覆盖层
+    ├── resources-zht/               # 繁体中文设置项字符串覆盖层
     ├── resources-edge-m/            # Tier M (Edge 1040, 282x470) 9 套 BMFont 与 40x40 图标
     ├── resources-edge-l/            # Tier L (Edge 550/850, 420x600) 9 套 BMFont 与 56x56 图标
     ├── resources-edge-xl/           # Tier XL (Edge 1050/1060, 480x800) 9 套 BMFont
@@ -88,7 +89,7 @@ veloglance-540/
 环境要求：**Connect IQ SDK 9.3.1+**（含 `edge540 / 840 / 1040 / 550 / 850 / 1050 / 1060` 设备包）、**OpenJDK 21**、**Python 3**、Garmin 开发者签名私钥（`.der`）。
 
 ```bash
-# 1. 运行零 SDK 静态检查（XML、双语键、4 档 36 套 BMFont、5 档图标、4 档像素预算与 GEB 同构）
+# 1. 运行零 SDK 静态检查（XML、三语键 eng/zhs/zht、4 档 36 套 BMFont、5 档图标、4 档像素预算与 GEB 同构）
 bash connectiq/scripts/verify.sh --static-only
 
 # 2. 运行全量 7 机型门禁并导出 Connect IQ Store 商店包（connectiq/bin/VeloGlance-v2.6.6.iq）

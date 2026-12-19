@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang、Toybox.Math、Toybox.Time 与 Toybox.Weather 提供气象缓存、观测时效校验、三角角度转换与数值清洗
-// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS 纯函数
+// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS/体重/功体比纯函数
 // [POS]: connectiq/source 的环境气象与派生指标辅助引擎，由 TelemetrySession 持有，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -207,6 +207,30 @@ class EnvironmentEngine {
         return Math.round(tss).toNumber();
     }
 
+    // Sanitizes Garmin UserProfile.weight (grams) to kg within [20, 250] kg; returns null if unset or invalid
+    static function sanitizeWeightGrams(raw as Object?) as Float? {
+        if (raw == null) { return null; }
+        var g = 0.0;
+        if (raw instanceof Number) { g = (raw as Number).toFloat(); }
+        else if (raw instanceof Long) { g = (raw as Long).toFloat(); }
+        else if (raw instanceof Float) { g = raw as Float; }
+        else if (raw instanceof Double) { g = (raw as Double).toFloat(); }
+        else { return null; }
+        if (g != g || g < 20000.0 || g > 250000.0) { return null; }
+        return g / 1000.0;
+    }
+
+    // Computes W/kg directly from the active primary power window value and cached profile weight (capped <= 99.9)
+    static function computeWattsPerKg(powerVal as Number?, weightKg as Float?) as Float? {
+        if (powerVal == null || weightKg == null) { return null; }
+        var p = powerVal as Number;
+        var w = weightKg as Float;
+        if (p < 0 || w != w || w < 20.0 || w > 250.0) { return null; }
+        var v = p.toFloat() / w;
+        if (v != v || v < 0.0) { return null; }
+        return (v > 99.9) ? 99.9 : v;
+    }
+
     // Zero-allocation scalar gear sanitizers (avoids 2 heap Array allocations per second in 1 Hz compute)
     static function sanitizeGearIdx(idx as Number?, capMax as Number) as Number? {
         if (idx == null || (idx as Number) < 1 || (idx as Number) > capMax) {
@@ -229,9 +253,20 @@ class EnvironmentEngine {
         return (ci > (cMax as Number)) ? ci : cMax;
     }
 
-    static function sanitizeGear(idx as Number?, maxVal as Number?, minMax as Number, capMax as Number, fallbackMax as Number) as Array<Number?> {
-        var cIdx = sanitizeGearIdx(idx, capMax);
-        var cMax = sanitizeGearMax(cIdx, maxVal, minMax, capMax, fallbackMax);
-        return [cIdx, cMax] as Array<Number?>;
+    static function formatGearText(
+        frontIdx as Number?,
+        frontMax as Number?,
+        rearIdx as Number?,
+        rearMax as Number?,
+        prefix as String
+    ) as String {
+        if (rearIdx == null) {
+            return "--";
+        }
+        if (frontIdx != null && (frontMax == null || (frontMax as Number) > 1)) {
+            return prefix + (frontIdx as Number).format("%d") + "-" + (rearIdx as Number).format("%d");
+        }
+        var rMax = (rearMax != null) ? (rearMax as Number) : 12;
+        return prefix + (rearIdx as Number).format("%d") + "/" + rMax.format("%d");
     }
 }

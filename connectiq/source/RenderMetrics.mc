@@ -94,6 +94,7 @@ class RenderMetrics {
     public var wTssMicro as Number = 24;
     public var wMaxMicro as Number = 29;
     public var wKcalMicro as Number = 26;
+    public var wWkgMicro as Number = 31;
     public var wSlashMicro as Number = 7;
     public var wSlashSub as Number = 8;
     public var wSlashBio as Number = 15;
@@ -234,6 +235,7 @@ class RenderMetrics {
         wTssMicro     = dc.getTextWidthInPixels("TSS", fLbl);
         wMaxMicro     = dc.getTextWidthInPixels("MAX", fLbl);
         wKcalMicro    = dc.getTextWidthInPixels("kcal", fLbl);
+        wWkgMicro     = dc.getTextWidthInPixels("W/kg", fLbl);
         wSlashMicro   = dc.getTextWidthInPixels("/", fLbl);
         wSlashSub     = dc.getTextWidthInPixels("/", fSubVal);
         wSlashBio     = dc.getTextWidthInPixels("/", fBio);

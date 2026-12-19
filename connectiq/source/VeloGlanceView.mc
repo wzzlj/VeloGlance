@@ -17,6 +17,7 @@ class VeloGlanceView extends WatchUi.DataField {
     function initialize() {
         DataField.initialize();
         _session = new TelemetrySession();
+        _session.setWeightUnsetTag(WatchUi.loadResource(Rez.Strings.SourceUnset) as String);
         _session.setSourceTags(
             WatchUi.loadResource(Rez.Strings.SourceGarmin) as String,
             WatchUi.loadResource(Rez.Strings.SourceDefault) as String,
@@ -42,6 +43,18 @@ class VeloGlanceView extends WatchUi.DataField {
         _session.onTimerLap();
     }
 
+    function onWorkoutStarted() as Void {
+        _session.onWorkoutStarted();
+    }
+
+    function onWorkoutStepComplete() as Void {
+        _session.onWorkoutStepComplete();
+    }
+
+    function onNextMultisportLeg() as Void {
+        _session.onNextMultisportLeg();
+    }
+
     function onTimerReset() as Void {
         _session.onTimerReset();
     }
@@ -57,7 +70,7 @@ class VeloGlanceView extends WatchUi.DataField {
     function onUpdate(dc as Graphics.Dc) as Void {
         // Throttled 15s device-settings poll (immediate on layout/settings reload) avoids 1 Hz DeviceSettings heap churn
         _rm.refreshDeviceSettings(false);
-        if (!_rm.metricsCached) {
+        if (!_rm.metricsCached || dc.getWidth() != _rm.canvasW || dc.getHeight() != _rm.canvasH) {
             _rm.cacheMetrics(dc);
         } else if (!_rm.unitsMeasured) {
             _rm.syncUnitWidths(dc);

@@ -95,6 +95,8 @@ class LapEngine {
         } else {
             _lapStartTimerMs = _latestTimerMs;
         }
+        var hasDist = (lapDistanceKm != null || _lastDistM != null);
+        var hasAsc = (lapAscentM != null);
         _lapStartDistM = null;
         _lapStartAscentM = null;
         _lapPowerWeightedSum = 0.0d;
@@ -105,40 +107,8 @@ class LapEngine {
         _lastDistM = null;
         _wasPaused = false;
         lapTimeSec = 0;
-        lapDistanceKm = 0.0;
-        lapAscentM = 0;
-        lapAvgSpeedKmh = null;
-        lapAvgPower = null;
-    }
-
-    // Explicit lap boundary mark (kept backward-compatible for unit tests & synchronous callers).
-    // Rejects stale/zero freshDistM regressions when timer is advancing forward.
-    function markLap(freshTimerMs as Number?, freshDistM as Float?, freshAscentM as Number?) as Void {
-        var cleanDist = sanitizeDistM(freshDistM);
-        var prevDist = _lastDistM;
-        if (cleanDist != null && prevDist != null &&
-            (freshTimerMs == null || (freshTimerMs as Number) >= _latestTimerMs) &&
-            (cleanDist as Float) < ((prevDist as Float) - 10.0)) {
-            cleanDist = null;
-        }
-        _isLap1Unseeded = false;
-        _pendingLapAnchor = false;
-        _lapStartTimerMs = (freshTimerMs != null && freshTimerMs >= 0) ? freshTimerMs : _latestTimerMs;
-        if (freshTimerMs != null && freshTimerMs > _latestTimerMs) {
-            _latestTimerMs = freshTimerMs;
-        }
-        _lapStartDistM = cleanDist;
-        _lapStartAscentM = freshAscentM;
-        _lapPowerWeightedSum = 0.0d;
-        _lapPowerTimeMs = 0.0d;
-        _lapValidDistM = 0.0d;
-        _lapValidTimeMs = 0.0d;
-        _lastTimerMs = (freshTimerMs != null && freshTimerMs >= 0) ? freshTimerMs : -1;
-        _lastDistM = cleanDist;
-        _wasPaused = false;
-        lapTimeSec = 0;
-        lapDistanceKm = (_lapStartDistM != null) ? 0.0 : null;
-        lapAscentM = (_lapStartAscentM != null) ? 0 : null;
+        lapDistanceKm = hasDist ? 0.0 : null;
+        lapAscentM = hasAsc ? 0 : null;
         lapAvgSpeedKmh = null;
         lapAvgPower = null;
     }
@@ -270,10 +240,15 @@ class LapEngine {
             onPause();
         }
 
+        var isWakeZeroFrame = (timerMs != null && timerMs == 0 && !isRecording && _latestTimerMs > 0);
+        if (isWakeZeroFrame) {
+            onPause();
+            return;
+        }
         if (timerMs != null) {
-            // Check real rollback (> 10s or reset to 0) against _latestTimerMs;
-            // ignore minor <= 10s Auto Pause timer snap-backs so lap totals are never wiped mid-ride!
-            if (_latestTimerMs > 0 && (timerMs == 0 || (_latestTimerMs - timerMs) > 10000)) {
+            // Check real rollback (> 10s or recording reset to 0) against _latestTimerMs;
+            // ignore minor <= 10s Auto Pause snap-backs & non-recording t==0 pre-hydration wake frames!
+            if (_latestTimerMs > 0 && ((isRecording && timerMs == 0) || (timerMs > 0 && (_latestTimerMs - timerMs) > 10000))) {
                 if (timerMs > 0) {
                     // Non-zero rollback (e.g. FIT seek): align lap start timer with distance & ascent baseline
                     seedFrom(timerMs, cleanDistM, totalAscentM);

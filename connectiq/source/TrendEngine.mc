@@ -90,6 +90,10 @@ class TrendEngine {
                     // Minor <= 10s Auto Pause snap-back: preserve existing power bars without duplicate push
                     return;
                 }
+            } else if ((tSec - _lastPwrSec) > 10) {
+                // Forward page-away jump >10s: drop stale power bars rather than splicing old history next to live
+                pwrHistIdx = 0;
+                pwrHistCnt = 0;
             }
         }
         if (watts3s == null) {

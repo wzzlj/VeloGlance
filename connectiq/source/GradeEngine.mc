@@ -73,7 +73,7 @@ class GradeEngine {
         var dist = distanceM as Float;
         var spd = speedMps as Float;
         if (alt != alt || dist != dist || spd != spd ||
-            alt < -500.0 || alt > 15000.0 || dist < 0.0 || dist > 10000000.0 || spd < 0.0 || spd > 50.0) {
+            alt < -500.0 || alt > 10000.0 || dist < 0.0 || dist > 10000000.0 || spd < 0.0 || spd > 42.0) {
             if (timerMs != null && _lastTimerMs >= 0 && ((timerMs as Number) - _lastTimerMs) > MAX_GAP_MS) {
                 reset();
             }

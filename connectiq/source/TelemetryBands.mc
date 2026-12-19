@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Graphics/Lang/Math/System、TelemetrySession、EnvironmentEngine、RenderMetrics、VectorIcons 与 LayoutMetrics
-// [OUTPUT]: 导出无状态 TelemetryBands 渲染模块（顶栏含 12h AM/PM 与佳明上标小时圈时、速度、坡度 4 模式、心率踏频与分屏紧凑布局）
+// [OUTPUT]: 导出无状态 TelemetryBands 渲染模块（顶栏含 12h AM/PM 与圈时/骑行 ↔ 骑行/总时切换、速度、坡度 4 模式、心率踏频与分屏紧凑布局）
 // [POS]: connectiq/source 的扁平带级绘制层，由 VeloGlanceView.onUpdate 逐段直接调度以严控 VM 栈深度
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -14,6 +14,7 @@ module TelemetryBands {
 
     // Module-level formatted string & static width caches (rebuild only when minute/second changes)
     var _lastClockKey as Number = -1;
+    var _cachedTopCanvasW as Number = -1;
     var _cachedClockStr as String = "00:00";
     var _cachedAmPmStr as String = "";
     var _cachedClockW as Number = -1;
@@ -24,6 +25,8 @@ module TelemetryBands {
     var _cachedLapHrW as Number = -1;
     var _lastRideSec as Number = -1;
     var _cachedRideStr as String = "0:00:00";
+    var _lastElapsedSec as Number = -1;
+    var _cachedElapsedStr as String = "0:00:00";
 
     function toDisplaySpeed(kmh as Float?, isStatute as Boolean) as Float? {
         if (kmh == null) { return null; }
@@ -109,6 +112,14 @@ module TelemetryBands {
             _cachedRideStr = formatDuration(sec, true);
         }
         return _cachedRideStr;
+    }
+
+    function getElapsedDurationStr(sec as Number) as String {
+        if (sec != _lastElapsedSec) {
+            _lastElapsedSec = sec;
+            _cachedElapsedStr = formatDuration(sec, true);
+        }
+        return _cachedElapsedStr;
     }
 
     function formatSpeed(kmh as Float?) as String {
@@ -202,12 +213,9 @@ module TelemetryBands {
             } else if (s3 == TelemetrySession.PSUB_LR && session.lrLeftPct != null && session.lrRightPct != null) {
                 slot3Str = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
             } else if (s3 == TelemetrySession.PSUB_GEAR && session.rearGearIdx != null) {
-                if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                    slot3Str = "G" + (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
-                } else {
-                    var rMaxC = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-                    slot3Str = "G" + (session.rearGearIdx as Number).format("%d") + "/" + rMaxC.format("%d");
-                }
+                slot3Str = EnvironmentEngine.formatGearText(
+                    session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, "G"
+                );
             } else if (s3 == TelemetrySession.PSUB_IF && session.intensityFactor != null) {
                 slot3Str = "IF" + (session.intensityFactor as Float).format("%.2f");
             } else if (s3 == TelemetrySession.PSUB_TSS && session.tssVal != null) {
@@ -216,6 +224,8 @@ module TelemetryBands {
                 slot3Str = "MAX" + (session.maxPowerVal as Number).format("%d");
             } else if (s3 == TelemetrySession.PSUB_CAL && session.caloriesVal != null) {
                 slot3Str = (session.caloriesVal as Number).format("%d") + "kcal";
+            } else if (s3 == TelemetrySession.PSUB_WKG && session.wkgVal != null) {
+                slot3Str = (session.wkgVal as Float).format("%.1f") + "W/kg";
             } else if (s3 == TelemetrySession.PSUB_NP && session.npVal != null) {
                 slot3Str = "NP" + (session.npVal as Number).format("%d");
             } else if (s3 == TelemetrySession.PSUB_AP && session.avgPowerVal != null) {
@@ -243,7 +253,7 @@ module TelemetryBands {
         }
     }
 
-    // 1. Obsidian Top Time Bar — Full-size clock (+micro AM/PM in 12h) & Garmin superscript-hour Lap / Ride
+    // 1. Obsidian Top Time Bar — Full-size clock (+micro AM/PM in 12h) & Lap/Ride ↔ Ride/Elapsed (Ride always highlighted)
     function drawTopTimeBar(
         dc as Graphics.Dc,
         session as TelemetrySession,
@@ -253,11 +263,14 @@ module TelemetryBands {
         syncClockCache(rm.is24Hour);
         var clockStr = _cachedClockStr;
         var amPmStr = _cachedAmPmStr;
-        var clampedLapSec = (session.lapTimeSec > session.timerSec) ? session.timerSec : session.lapTimeSec;
-        syncLapCache(clampedLapSec);
+        var isRideElapsed = (session.topTimeMode == TelemetrySession.TOP_TIME_RIDE_ELAPSED);
+        var leftSec = isRideElapsed
+            ? session.timerSec
+            : ((session.lapTimeSec > session.timerSec) ? session.timerSec : session.lapTimeSec);
+        syncLapCache(leftSec);
         var lapHrStr = _cachedLapHrStr;
         var lapMsStr = _cachedLapMsStr;
-        var rideStr = getRideDurationStr(session.timerSec);
+        var rightStr = isRideElapsed ? getElapsedDurationStr(session.elapsedSec) : getRideDurationStr(session.timerSec);
 
         var barH = rm.topBarH;
         dc.setColor(isNight ? LayoutMetrics.NIGHT_BAR_BG : LayoutMetrics.DAY_BAR_BG, Graphics.COLOR_TRANSPARENT);
@@ -267,6 +280,12 @@ module TelemetryBands {
             dc.drawLine(0, barH - 1, rm.canvasW, barH - 1);
         }
 
+        // Invalidate cached widths whenever canvas width tier changes (e.g. split-screen resize)
+        if (rm.canvasW != _cachedTopCanvasW) {
+            _cachedTopCanvasW = rm.canvasW;
+            _cachedClockW = -1;
+            _cachedLapHrW = -1;
+        }
         // Clock ALWAYS retains full-size fZoneBadge (widths cached per minute/hour to avoid 1 Hz measurement churn)
         var clkFont = rm.fZoneBadge;
         var amPmGap = rm.sx(2);
@@ -287,14 +306,14 @@ module TelemetryBands {
         }
         var lapHrW = _cachedLapHrW;
         var lapMsW = dc.getTextWidthInPixels(lapMsStr, tFont);
-        var rideW = dc.getTextWidthInPixels(rideStr, tFont);
-        var rightW = lapHrW + lapMsW + (slashPad * 2) + slashW + rideW;
+        var rightValW = dc.getTextWidthInPixels(rightStr, tFont);
+        var rightW = lapHrW + lapMsW + (slashPad * 2) + slashW + rightValW;
         var rightMargin = rm.marginRight - rm.sx(2);
         var usableW = rightMargin - rm.marginX;
 
         if (leftTotalW + rightW + rm.sx(8) > usableW) {
             slashPad = rm.sx(2);
-            rightW = lapHrW + lapMsW + (slashPad * 2) + slashW + rideW;
+            rightW = lapHrW + lapMsW + (slashPad * 2) + slashW + rightValW;
         }
         if (leftTotalW + rightW + rm.sx(6) > usableW) {
             tFont = rm.fLbl;
@@ -302,7 +321,7 @@ module TelemetryBands {
             slashW = rm.wSlashMicro;
             slashPad = rm.sx(1);
             lapMsW = dc.getTextWidthInPixels(lapMsStr, tFont);
-            rideW = dc.getTextWidthInPixels(rideStr, tFont);
+            rightValW = dc.getTextWidthInPixels(rightStr, tFont);
         }
 
         var clkY = rm.sx(2);
@@ -319,17 +338,17 @@ module TelemetryBands {
             dc.drawText(rm.marginX + clockW + amPmGap, amPmY, rm.fMicro8, amPmStr, Graphics.TEXT_JUSTIFY_LEFT);
         }
 
-        var slashX = rightMargin - rideW - slashPad - slashW;
-        dc.setColor(barFg, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rightMargin, tY, tFont, rideStr, Graphics.TEXT_JUSTIFY_RIGHT);
+        var slashX = rightMargin - rightValW - slashPad - slashW;
+        dc.setColor(isRideElapsed ? barSub : barFg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(rightMargin, tY, tFont, rightStr, Graphics.TEXT_JUSTIFY_RIGHT);
         dc.setColor(isNight ? LayoutMetrics.NIGHT_BAR_SLASH : LayoutMetrics.DAY_BAR_SLASH, Graphics.COLOR_TRANSPARENT);
         dc.drawText(slashX, tY, tFont, "/", Graphics.TEXT_JUSTIFY_LEFT);
 
         var lapRightX = slashX - slashPad;
-        dc.setColor(barSub, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(isRideElapsed ? barFg : barSub, Graphics.COLOR_TRANSPARENT);
         dc.drawText(lapRightX, tY, tFont, lapMsStr, Graphics.TEXT_JUSTIFY_RIGHT);
         if (lapHrStr.length() > 0) {
-            // Garmin-native superscript hour anchored in upper-left corner of Lap MM:SS
+            // Garmin-native superscript hour anchored in upper-left corner of left MM:SS (follows Ride highlight)
             dc.drawText(lapRightX - lapMsW - lapHrGap, clkY, rm.fMicro8, lapHrStr, Graphics.TEXT_JUSTIFY_RIGHT);
         }
     }
@@ -487,15 +506,9 @@ module TelemetryBands {
             rm
         );
         var hasRear = (session.rearGearIdx != null);
-        var gearStr = "--";
-        if (hasRear) {
-            if (session.frontGearIdx != null && (session.frontGearMax == null || (session.frontGearMax as Number) > 1)) {
-                gearStr = (session.frontGearIdx as Number).format("%d") + "-" + (session.rearGearIdx as Number).format("%d");
-            } else {
-                var rMaxG = (session.rearGearMax != null) ? (session.rearGearMax as Number) : 12;
-                gearStr = (session.rearGearIdx as Number).format("%d") + "/" + rMaxG.format("%d");
-            }
-        }
+        var gearStr = EnvironmentEngine.formatGearText(
+            session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, ""
+        );
         dc.setColor(hasRear ? fg : muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText((gearBoxL + rm.marginRight) / 2, numY, rm.fLbl, gearStr, Graphics.TEXT_JUSTIFY_CENTER);
     }
@@ -673,13 +686,14 @@ module TelemetryBands {
         var cadTextY = numY;
         var cadW = dc.getTextWidthInPixels(cadStr, cadFont);
         var cadOver = RenderMetrics.italicOverhang(rm.hBio);
-        if (cadW > maxBioW) {
+        var cadX = rm.sx(165);
+        var maxCadW = rm.marginRight - rm.sx(143) - rm.sx(17) - cadOver;
+        if (cadW > maxCadW) {
             cadFont = rm.fGrade;
             cadTextY = numY + ((rm.hBio - rm.hGrade) / 2);
             cadW = dc.getTextWidthInPixels(cadStr, cadFont);
             cadOver = RenderMetrics.italicOverhang(rm.hGrade);
         }
-        var cadX = rm.sx(165);
         var crankCx = rm.sx(148);
         if (cadX + cadW + cadOver > rm.marginRight) {
             cadX = rm.marginRight - cadW - cadOver;

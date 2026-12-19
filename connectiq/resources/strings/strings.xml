@@ -3,6 +3,10 @@
     <string id="SettingsTitle">VeloGlance Settings</string>
     <string id="FtpTitle">Garmin FTP (Auto, Read-Only)</string>
     <string id="PowerZonesTitle">Garmin Power Zones (Auto, Read-Only)</string>
+    <string id="WeightTitle">Garmin Weight (Auto, Read-Only)</string>
+    <string id="TopTimeTitle">Top Bar Time</string>
+    <string id="TopTimeLapRide">Lap / Ride Time</string>
+    <string id="TopTimeRideElapsed">Ride / Total Time</string>
     <string id="PowerModeTitle">Primary Power Window</string>
     <string id="PowerMode3s">3s Average</string>
     <string id="PowerMode1s">Instant (1s)</string>
@@ -22,6 +26,7 @@
     <string id="PSubNp">Normalized Power (NP)</string>
     <string id="PSubAp">Average Power (AP)</string>
     <string id="PSubLp">Lap Power (LP)</string>
+    <string id="PSubWkg">Power-to-Weight (W/kg)</string>
     <string id="PSubWPrime">W' Balance (W')</string>
     <string id="PSub30s">30s Power (30s)</string>
     <string id="PSubMax">Max Power (MAX)</string>
@@ -47,4 +52,5 @@
     <string id="SourceGarmin">Garmin</string>
     <string id="SourceDefault">Default</string>
     <string id="SourceAuto">Auto</string>
+    <string id="SourceUnset">Unset</string>
 </strings>

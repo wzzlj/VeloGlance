@@ -158,11 +158,15 @@ class PowerEngine {
     }
 
     private function refreshCurrentZone() as Void {
-        if (displayPower != null && (displayPower as Number) > 0 && (_hasCustomZones || _ftp != null)) {
+        var hasZones = (_hasCustomZones || _ftp != null);
+        if (displayPower != null && (displayPower as Number) > 0 && hasZones) {
             currentZone = resolveZoneRaw((displayPower as Number).toFloat());
         } else {
             currentZone = 0;
         }
+        power3sZone = (power3s != null && (power3s as Number) > 0 && hasZones)
+            ? resolveZoneRaw((power3s as Number).toFloat())
+            : 0;
     }
 
     function setConfig(ftp as Number?, windowSec as Number) as Void {
@@ -264,7 +268,8 @@ class PowerEngine {
     }
 
     function exportNpState() as Array<Object?> {
-        return [_npFourthSum, _npSampleCount, normalizedPower, _lastTimerSec, powerActiveSec] as Array<Object?>;
+        var savedActiveSec = npStale ? tssActiveSec : powerActiveSec;
+        return [_npFourthSum, _npSampleCount, normalizedPower, _lastTimerSec, savedActiveSec] as Array<Object?>;
     }
 
     function restoreNpState(fourthSum as Double?, sampleCount as Number?, npVal as Number?, lastSec as Number?, activeSec as Number?) as Boolean {
@@ -365,6 +370,9 @@ class PowerEngine {
         if (_lastTimerSec >= 0) {
             deltaSec = curSec - _lastTimerSec;
             if (deltaSec == 0) {
+                if (_wasPaused || !_hasLivePower) {
+                    updateLiveZoneDisplay(currentPower);
+                }
                 return;
             }
             if (deltaSec < 0) {

@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-51}"
+MIN_TESTS="${MIN_TESTS:-59}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -66,7 +66,7 @@ Environment overrides:
   JAVA_HOME       OpenJDK 21 home directory
   SIGNING_KEY     Path to Garmin developer signing key (.der); never read or printed by this script
   TIER_DEVICES    Space-separated representative devices for VM tests & smoke (default: edge540 edge1040 edge550 edge1050)
-  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 51)
+  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 59)
 EOF
 }
 
@@ -211,10 +211,10 @@ if settings_xml in parsed_xml:
             wmin = int(cfg.attrib.get("min", "0"))
             if wmin < 1000:
                 fail(f"settings.xml: wPrimeJoules min={wmin} < 1000 (must match TelemetrySession floor)")
-    for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones"):
+    for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones", "@Properties.detectedWeight"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
-    # Exact 13-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option/range bounds)
+    # Exact 15-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option/range bounds)
     xml_settings = []
     list_entries = {}
     numeric_bounds = {}
@@ -227,6 +227,8 @@ if settings_xml in parsed_xml:
             list_entries[pkey] = [e.attrib.get("value", "") for e in cfg.findall("listEntry")]
         elif cfg is not None and cfg.attrib.get("type") == "numeric":
             numeric_bounds[pkey] = (int(cfg.attrib.get("min", "0")), int(cfg.attrib.get("max", "0")))
+    if list_entries.get("topTimeMode") != ["0", "1"]:
+        fail(f"settings.xml: topTimeMode must expose ['0', '1'], got {list_entries.get('topTimeMode')}")
     if list_entries.get("powerWindow") != ["3", "1", "10", "30"]:
         fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
     if list_entries.get("speedSubLeft") != ["0", "1"]:
@@ -236,8 +238,8 @@ if settings_xml in parsed_xml:
     if list_entries.get("sparklineMode") != ["0", "1"]:
         fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
     for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
-        if list_entries.get(pk) != ["0", "10", "1", "2", "3", "4", "5", "6", "7", "8", "9"]:
-            fail(f"settings.xml: {pk} must expose unified 11 entries [0,10,1..9], got {list_entries.get(pk)}")
+        if list_entries.get(pk) != ["0", "10", "1", "11", "2", "3", "4", "5", "6", "7", "8", "9"]:
+            fail(f"settings.xml: {pk} must expose unified 12 entries [0,10,1,11,2..9], got {list_entries.get(pk)}")
     for bk in ("bottomMid", "bottomRight"):
         if list_entries.get(bk) != [str(i) for i in range(6)]:
             fail(f"settings.xml: {bk} must expose unified 6 entries 0..5, got {list_entries.get(bk)}")
@@ -307,8 +309,8 @@ REQUIRED_GLYPHS = {
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+:-",
     "barlow_zone.fnt": "Z0123456789-:",
-    "barlow_sub_17.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
-    "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfhiklmpst",
+    "barlow_sub_17.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
+    "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
 
@@ -549,6 +551,8 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
             ("TSS",       text_px("barlow_lbl_13.fnt", "TSS") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "999")),
             ("MAX 4d",    text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "1444")),
             ("kcal 4d",   text_px("barlow_sub_17.fnt", "3500") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "kcal")),
+            ("W/kg 12.5", text_px("barlow_sub_17.fnt", "12.5") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W/kg")),
+            ("W/kg 99.9", text_px("barlow_sub_17.fnt", "99.9") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W/kg")),
         ]
         for s3_name, s3_w in slot3_cases:
             if (psub_prefix + s3_w) > psub_limit:
@@ -980,7 +984,7 @@ status = status_raw.upper()
 passed, failed, errors = int(p_s), int(f_s), int(e_s)
 # Note: Garmin CIQ SDK 9.3.x `monkeydo -t` returns exit code 1 on macOS even on 100% PASSED runs;
 # enforce final parsed PASSED summary + 0 failed + 0 errors + zero unhandled runtime Error/Exception strings.
-has_runtime_err = any(tok in out for tok in ("Stack Overflow", "Out Of Memory", "Failed invoking", "Unhandled Exception"))
+has_runtime_err = any(tok in out for tok in ("Stack Overflow", "Out Of Memory", "Failed invoking", "Unhandled Exception", "Array Out Of Bounds", "Invalid Value", "Symbol Not Found"))
 if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests or has_runtime_err:
     print(out, file=sys.stderr)
     print(f"[FAIL] [{dev}] VM unit tests failed (rc={rc}, status={status}, passed={passed}, failed={failed}, errors={errors}, min={min_tests})", file=sys.stderr)
@@ -1008,7 +1012,7 @@ except subprocess.TimeoutExpired as exc:
         out += exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else exc.stdout
     if exc.stderr:
         out += "\n" + (exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else exc.stderr)
-    if "Error:" in out or "app crash" in out.lower() or "Exception" in out or "Out Of Memory" in out or "Failed invoking" in out or "Unable to connect" in out:
+    if any(tok in out for tok in ("Error:", "Exception", "Stack Overflow", "Out Of Memory", "Failed invoking", "Array Out Of Bounds", "Invalid Value", "Symbol Not Found", "Unable to connect")) or "app crash" in out.lower():
         print(out.strip(), file=sys.stderr)
         print(f"[FAIL] [{device}] Runtime error/connection failure/OOM detected during 4s simulator smoke", file=sys.stderr)
         sys.exit(1)

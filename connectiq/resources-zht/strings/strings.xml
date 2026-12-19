@@ -3,6 +3,10 @@
     <string id="SettingsTitle">VeloGlance 設定</string>
     <string id="FtpTitle">佳明原生 FTP（唯讀）</string>
     <string id="PowerZonesTitle">佳明自訂功率分區（唯讀）</string>
+    <string id="WeightTitle">佳明原生體重（唯讀）</string>
+    <string id="TopTimeTitle">頂欄時間顯示</string>
+    <string id="TopTimeLapRide">圈時間 / 騎行時間</string>
+    <string id="TopTimeRideElapsed">騎行時間 / 總時間</string>
     <string id="PowerModeTitle">主功率平滑視窗</string>
     <string id="PowerMode3s">3 秒平均</string>
     <string id="PowerMode1s">即時（1 秒）</string>
@@ -22,6 +26,7 @@
     <string id="PSubNp">標準化功率（NP）</string>
     <string id="PSubAp">平均功率（AP）</string>
     <string id="PSubLp">圈均功率（LP）</string>
+    <string id="PSubWkg">功體比（W/kg）</string>
     <string id="PSubWPrime">W' 無氧儲備</string>
     <string id="PSub30s">30 秒功率（30s）</string>
     <string id="PSubMax">最大功率（MAX）</string>
@@ -47,4 +52,5 @@
     <string id="SourceGarmin">佳明</string>
     <string id="SourceDefault">預設</string>
     <string id="SourceAuto">自動</string>
+    <string id="SourceUnset">未設定</string>
 </strings>
