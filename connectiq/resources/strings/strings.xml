@@ -12,9 +12,10 @@
     <string id="PowerMode1s">Instant (1s)</string>
     <string id="PowerMode10s">10s Average</string>
     <string id="PowerMode30s">30s Average</string>
-    <string id="SpeedSubLeftTitle">Speed Sub-Row · Left</string>
-    <string id="SpeedSubLp">Lap Speed (LP)</string>
-    <string id="SpeedSubMax">Max Speed (MAX)</string>
+    <string id="SpeedSubLeftTitle">Speed Sub-Row</string>
+    <string id="SpeedSubLp">Lap / Avg Speed (LP / AVG)</string>
+    <string id="SpeedSubMax">Max / Avg Speed (MAX / AVG)</string>
+    <string id="SpeedSubWorkout">Workout (Timer / Power)</string>
     <string id="GradeSubSlotTitle">Grade Sub-Slot</string>
     <string id="GradeSubSlotWedge">Slope Graphic</string>
     <string id="GradeSubSlotGear">Gear (Graphic + 2-9)</string>

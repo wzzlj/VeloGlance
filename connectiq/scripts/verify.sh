@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-59}"
+MIN_TESTS="${MIN_TESTS:-62}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -66,7 +66,7 @@ Environment overrides:
   JAVA_HOME       OpenJDK 21 home directory
   SIGNING_KEY     Path to Garmin developer signing key (.der); never read or printed by this script
   TIER_DEVICES    Space-separated representative devices for VM tests & smoke (default: edge540 edge1040 edge550 edge1050)
-  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 59)
+  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 62)
 EOF
 }
 
@@ -231,8 +231,8 @@ if settings_xml in parsed_xml:
         fail(f"settings.xml: topTimeMode must expose ['0', '1'], got {list_entries.get('topTimeMode')}")
     if list_entries.get("powerWindow") != ["3", "1", "10", "30"]:
         fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
-    if list_entries.get("speedSubLeft") != ["0", "1"]:
-        fail(f"settings.xml: speedSubLeft must expose ['0', '1'], got {list_entries.get('speedSubLeft')}")
+    if list_entries.get("speedSubLeft") != ["0", "1", "2"]:
+        fail(f"settings.xml: speedSubLeft must expose ['0', '1', '2'], got {list_entries.get('speedSubLeft')}")
     if list_entries.get("gradeSubSlot") != ["0", "1", "2", "3"]:
         fail(f"settings.xml: gradeSubSlot must expose ['0', '1', '2', '3'], got {list_entries.get('gradeSubSlot')}")
     if list_entries.get("sparklineMode") != ["0", "1"]:
@@ -309,8 +309,8 @@ REQUIRED_GLYPHS = {
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+:-",
     "barlow_zone.fnt": "Z0123456789-:",
-    "barlow_sub_17.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
-    "barlow_lbl_13.fnt": "0123456789.:/%+-°' ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
+    "barlow_sub_17.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
+    "barlow_lbl_13.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
 
@@ -578,6 +578,18 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         spd_limit = sx_for(canvas_w, 153)
         if spd_sub_w > spd_limit:
             fail(f"[{tier_label}] Speed MAX/AVG sub-row {spd_sub_w}px > {spd_limit}px")
+        wo_main_w = (
+            text_px("barlow_sub_17.fnt", "03:42") + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
+            + text_px("barlow_sub_17.fnt", "265-285") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W")
+        )
+        if wo_main_w > spd_limit:
+            fail(f"[{tier_label}] Workout sub-row '03:42 / 265-285W' T1 {wo_main_w}px > {spd_limit}px")
+        wo_ext_w = (
+            text_px("barlow_lbl_13.fnt", "1:15:00") + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
+            + text_px("barlow_lbl_13.fnt", "1000-1200") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W")
+        )
+        if wo_ext_w > spd_limit:
+            fail(f"[{tier_label}] Workout sub-row '1:15:00 / 1000-1200W' T2 {wo_ext_w}px > {spd_limit}px")
         grade_sub_box = margin_r - sx_for(canvas_w, 168)
         gear_num_w = text_px("barlow_lbl_13.fnt", "2-12")
         if gear_num_w > grade_sub_box:

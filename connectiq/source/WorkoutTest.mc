@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Toybox.Lang/Test、WorkoutTracker、LapEngine 与 TelemetrySession
-// [OUTPUT]: 导出 WorkoutTest 模块，覆盖 13 项课程自动计圈状态机、跨源防重、双向吸收、断点感知与伴生修复 VM 单测
+// [INPUT]: 依赖 Toybox.Lang/Test、PowerEngine、WorkoutTracker、WorkoutRenderer、LapEngine 与 TelemetrySession
+// [OUTPUT]: 导出 WorkoutTest 模块，覆盖课程自动计圈、独立步倒计时解耦、功率目标归一化、三态着色、末 10s 预告与渲染格式化 VM 单测
 // [POS]: connectiq/source 的课程训练专项回归测试模块，由 verify.sh Gate 4 执行
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -149,25 +149,25 @@ module WorkoutTest {
         }
         // Scenario 12: Restore divergence detection ("wa"/"wh") + legacy null compatibility
         var wtLeg = new WorkoutTracker();
-        wtLeg.restoreState(null, null);
+        wtLeg.restoreState(null, null, null);
         if (wtLeg.updateWithSnapshot(false, 0, 50000, 50000)) {
             logger.error("Expected legacy null checkpoint not to force false lap");
             return false;
         }
         var wtDiv = new WorkoutTracker();
-        wtDiv.restoreState(true, 9001);
+        wtDiv.restoreState(true, 9001, 20000);
         if (!wtDiv.updateWithSnapshot(true, 9002, 50000, 50000)) {
             logger.error("Expected offline workout step change on restore to trigger lap");
             return false;
         }
         var wtEnd = new WorkoutTracker();
-        wtEnd.restoreState(true, 9003);
+        wtEnd.restoreState(true, 9003, 20000);
         if (!wtEnd.updateWithSnapshot(false, 0, 50000, 50000)) {
             logger.error("Expected offline workout end on restore to trigger lap");
             return false;
         }
         var wtSame = new WorkoutTracker();
-        wtSame.restoreState(true, 9004);
+        wtSame.restoreState(true, 9004, 20000);
         if (wtSame.updateWithSnapshot(true, 9004, 50000, 50000)) {
             logger.error("Expected unchanged workout state on restore not to trigger lap");
             return false;
@@ -206,6 +206,165 @@ module WorkoutTest {
             return false;
         }
         logger.debug("LapEngine R7 wake-zero preservation & R8 indoor no-flicker passed");
+        return true;
+    }
+
+    (:test)
+    function testV280StepClockDecoupledFromManualLapAndSkipReanchor(logger as Test.Logger) as Boolean {
+        // 1. 20-min step: manual onTimerLap at 10:00 MUST NOT reset stepRemSec back to 1200s
+        var wt = new WorkoutTracker();
+        wt.curDurKind = WorkoutTracker.DUR_TIME;
+        wt.curDurSec = 1200;
+        wt.updateWithSnapshot(true, 5001, 1000, 10000); // anchors _stepStartTimerMs=0
+        wt.updateWithSnapshot(true, 5001, 600000, 600000);
+        if (wt.stepRemSec != 600) {
+            logger.error("Expected stepRemSec==600 at 10:00, got " + wt.stepRemSec);
+            return false;
+        }
+        if (!wt.onTimerLap(600500)) {
+            logger.error("Expected manual sub-lap to succeed");
+            return false;
+        }
+        wt.updateWithSnapshot(true, 5001, 601000, 601000);
+        if (wt.stepRemSec != 599) {
+            logger.error("Expected manual sub-lap NOT to reset countdown (want 599, got " + wt.stepRemSec + ")");
+            return false;
+        }
+        // 2. Lap-key step skip: poll absorbs double-lap, yet MUST re-anchor _stepStartTimerMs to 602000
+        if (wt.updateWithSnapshot(true, 5002, 602000, 602000)) {
+            logger.error("Expected step hash change after lap-button skip to be absorbed from double-lap");
+            return false;
+        }
+        if (wt.exportStepStartMs() != 602000) {
+            logger.error("Expected absorbed skip to re-anchor _stepStartTimerMs=602000, got " + wt.exportStepStartMs());
+            return false;
+        }
+        // 3. Checkpoint wst round-trip: unchanged step resumes seamlessly; changed step re-anchors
+        var wtRes = new WorkoutTracker();
+        wtRes.restoreState(true, 5002, 602000);
+        wtRes.curDurKind = WorkoutTracker.DUR_TIME;
+        wtRes.curDurSec = 300;
+        wtRes.updateWithSnapshot(true, 5002, 662000, 662000);
+        if (wtRes.stepElapsedSec != 60 || wtRes.stepRemSec != 240) {
+            logger.error("Expected restored wst to resume elapsed=60 rem=240, got " + wtRes.stepElapsedSec + "/" + wtRes.stepRemSec);
+            return false;
+        }
+        var wtChg = new WorkoutTracker();
+        wtChg.restoreState(true, 5002, 602000);
+        wtChg.updateWithSnapshot(true, 5003, 700000, 700000);
+        if (wtChg.exportStepStartMs() != 700000) {
+            logger.error("Expected offline step change on restore to re-anchor wst=700000");
+            return false;
+        }
+        return true;
+    }
+
+    (:test)
+    function testV280PowerTargetNormalizationAndCompliance(logger as Test.Logger) as Boolean {
+        var pe = new PowerEngine(250, 3);
+        var b = [null, null] as Array<Number?>;
+        // Absolute range, ERG single-point, FIT +1000 offset, zone lookup, Z7 open, swap, single-upper
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 265, 285, pe, b) || b[0] != 265 || b[1] != 285) {
+            logger.error("Failed absolute watt range normalization"); return false;
+        }
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER_3S, 1265, 1285, pe, b) || b[0] != 265 || b[1] != 285) {
+            logger.error("Failed FIT +1000 offset normalization"); return false;
+        }
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 285, 265, pe, b) || b[0] != 265 || b[1] != 285) {
+            logger.error("Failed reversed low/high swap"); return false;
+        }
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 270, 270, pe, b) || b[0] != 270 || b[1] != 270) {
+            logger.error("Failed ERG single-point normalization"); return false;
+        }
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 7, 0, pe, b) || b[0] != 375 || b[1] != null) {
+            logger.error("Failed Z7 open-upper zone mapping, got " + b[0] + "/" + b[1]); return false;
+        }
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 0, 150, pe, b) || b[0] != null || b[1] != 150) {
+            logger.error("Failed single-upper 0..150 normalization"); return false;
+        }
+        // Reject 0/0 firmware %FTP bug, negatives, out-of-range & non-power target types (HR=1, CAD=3, OPEN=2)
+        if (WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 0, 0, pe, b) ||
+            WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, -10, 0, pe, b) ||
+            WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 3000, 3200, pe, b) ||
+            WorkoutTracker.normalizePowerTarget(1, 140, 160, pe, b) ||
+            WorkoutTracker.normalizePowerTarget(3, 85, 95, pe, b) ||
+            WorkoutTracker.normalizePowerTarget(2, 200, 250, pe, b)) {
+            logger.error("Failed rejection of invalid/0-0/non-power targets"); return false;
+        }
+        // Evaluate closed interval, ERG +/-max(5W, 3%) deadband, single-side & null
+        if (WorkoutTracker.evaluatePowerCompliance(264, 265, 285) != WorkoutTracker.TGT_LOW ||
+            WorkoutTracker.evaluatePowerCompliance(265, 265, 285) != WorkoutTracker.TGT_OK ||
+            WorkoutTracker.evaluatePowerCompliance(285, 265, 285) != WorkoutTracker.TGT_OK ||
+            WorkoutTracker.evaluatePowerCompliance(286, 265, 285) != WorkoutTracker.TGT_HIGH) {
+            logger.error("Failed closed-interval compliance check"); return false;
+        }
+        // ERG 270W -> tol=round(270*3%)=8W -> [262..278] green
+        if (WorkoutTracker.evaluatePowerCompliance(261, 270, 270) != WorkoutTracker.TGT_LOW ||
+            WorkoutTracker.evaluatePowerCompliance(262, 270, 270) != WorkoutTracker.TGT_OK ||
+            WorkoutTracker.evaluatePowerCompliance(278, 270, 270) != WorkoutTracker.TGT_OK ||
+            WorkoutTracker.evaluatePowerCompliance(279, 270, 270) != WorkoutTracker.TGT_HIGH ||
+            WorkoutTracker.evaluatePowerCompliance(370, 375, null) != WorkoutTracker.TGT_LOW ||
+            WorkoutTracker.evaluatePowerCompliance(375, 375, null) != WorkoutTracker.TGT_OK ||
+            WorkoutTracker.evaluatePowerCompliance(151, null, 150) != WorkoutTracker.TGT_HIGH ||
+            WorkoutTracker.evaluatePowerCompliance(null, 265, 285) != WorkoutTracker.TGT_NONE) {
+            logger.error("Failed ERG/single-side/null compliance check"); return false;
+        }
+        return true;
+    }
+
+    (:test)
+    function testV280PowerEngine10sZonesAndPreviewRenderer(logger as Test.Logger) as Boolean {
+        // 1. PowerEngine.getPower10s() & custom 5-zone getZoneBoundsWatts()
+        var pe = new PowerEngine(250, 3);
+        if (pe.getPower10s() != null) { logger.error("Expected cold getPower10s()==null"); return false; }
+        for (var i = 1; i <= 5; i += 1) { pe.update(200, i * 1000, true); }
+        for (var j = 6; j <= 10; j += 1) { pe.update(300, j * 1000, true); }
+        if (pe.getPower10s() != 250) {
+            logger.error("Expected getPower10s()==250, got " + pe.getPower10s()); return false;
+        }
+        pe.setCustomPowerZones([0, 110, 150, 180, 210, 4000] as Array<Number>);
+        var zb = [null, null] as Array<Number?>;
+        if (!pe.getZoneBoundsWatts(4, zb) || zb[0] != 180 || zb[1] != 210 ||
+            !pe.getZoneBoundsWatts(5, zb) || zb[0] != 210 || zb[1] != null ||
+            pe.getZoneBoundsWatts(6, zb)) {
+            logger.error("Unexpected custom 5-zone getZoneBoundsWatts output"); return false;
+        }
+        // 2. Last-10s preview & short-step (>=5s elapsed) guard
+        var wt = new WorkoutTracker();
+        wt.isActive = true;
+        wt.curDurKind = WorkoutTracker.DUR_TIME;
+        wt.curDurSec = 60; wt.stepElapsedSec = 49; wt.stepRemSec = 11;
+        if (wt.isPreviewActive()) { logger.error("Expected 11s rem NOT to trigger preview"); return false; }
+        wt.stepElapsedSec = 50; wt.stepRemSec = 10;
+        if (!wt.isPreviewActive()) { logger.error("Expected 10s rem & 50s elapsed to trigger preview"); return false; }
+        // 8s short sprint step: first 4s keep current target, at 5s enter preview
+        wt.curDurSec = 8; wt.stepElapsedSec = 4; wt.stepRemSec = 4;
+        if (wt.isPreviewActive()) { logger.error("Expected <5s elapsed short step NOT to trigger preview"); return false; }
+        wt.stepElapsedSec = 5; wt.stepRemSec = 3;
+        if (!wt.isPreviewActive()) { logger.error("Expected >=5s elapsed short step to trigger preview"); return false; }
+        // 3. WorkoutRenderer pure formatting & standby "--:-- / --"
+        if (!WorkoutRenderer.formatCountdown(8).equals("00:08") ||
+            !WorkoutRenderer.formatCountdown(222).equals("03:42") ||
+            !WorkoutRenderer.formatCountdown(4500).equals("1:15:00") ||
+            !WorkoutRenderer.formatPowerTargetNum(265, 285).equals("265-285") ||
+            !WorkoutRenderer.formatPowerTargetNum(270, 270).equals("270") ||
+            !WorkoutRenderer.formatPowerTargetNum(375, null).equals("375+") ||
+            !WorkoutRenderer.formatPowerTargetNum(null, 150).equals("0-150") ||
+            !WorkoutRenderer.formatStageCode(WorkoutTracker.STAGE_WU).equals("WU") ||
+            !WorkoutRenderer.formatStageCode(WorkoutTracker.STAGE_REC).equals("REC") ||
+            !WorkoutRenderer.formatStageCode(WorkoutTracker.STAGE_CD).equals("CD")) {
+            logger.error("Unexpected WorkoutRenderer formatting"); return false;
+        }
+        var wtOff = new WorkoutTracker();
+        WorkoutRenderer.syncDisplayCache(wtOff, false);
+        if (!WorkoutRenderer._cachedLeftStr.equals("--:--") || !WorkoutRenderer._cachedRightStr.equals("--")) {
+            logger.error("Expected inactive workout slot to render '--:-- / --'"); return false;
+        }
+        wt.hasNextStep = false;
+        WorkoutRenderer.syncDisplayCache(wt, true);
+        if (!WorkoutRenderer._cachedRightStr.equals("END")) {
+            logger.error("Expected last-step preview to render 'END'"); return false;
+        }
         return true;
     }
 }

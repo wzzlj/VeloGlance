@@ -1,4 +1,4 @@
-# VeloGlance `v2.6.6`
+# VeloGlance `v2.8.0`
 
 专为 **Garmin Edge 全系列（540 / 840 / 1040 / 550 / 850 / 1050 / 1060）** 打造的高对比度 Connect IQ 全屏数据字段（Complex DataField）。围绕 **35 km/h 强光一瞥即读、纯白无卡片赛车斜体排印（7.5° Barlow Bold Italic）、4 档分辨率独立光学字库、自动公/英制单位与跨地区像素级一致** 设计，涵盖顶栏实时速度色带、`1s / 3s / 10s / 30s` 巨幅功率主区、Zwift 6 区时间堆叠条、W′ 无氧余额、ClimbPro 坡度楔形、悬浮 36 秒心率折线、心电 5 色心形、Z5 红区告警与气压海拔。
 
@@ -47,7 +47,7 @@
 - **响应式几何引擎 + Edge 540 逐像素恒等**：`RenderMetrics` 在 `onLayout` 一次缓存全部横纵锚点、呼吸间距、矢量图元倍率与自适应分屏阈值——在 `246 × 322`（540/840）上与 `v2.4.0` 保持 **0 像素偏差**（由 VM 单元测试锁死），在 `1040 / 550 / 850 / 1050 / 1060` 高分修长屏上纵向五段均匀呼吸、矢量图标与 E3 心率折线等比锐利放大。
 - **自动直读佳明原生 FTP 与自定义功率区（100% 赛中/赛后对齐）**：通过 `UserProfile.getFunctionalThresholdPower` 与 `UserProfile.getPowerZones` 自动同步用户在 Garmin Connect 配置的 FTP 与自定义功率分区（支持极化训练拉宽 Z2 或教练定制分区，并与码表原生页及赛后 Garmin Connect 功率区时间报告 100% 对齐；设置页只读展示实时生效值，不再需要手动重复输入 FTP）；同步修复 Edge 骑行心率区 `minZ1 == 0` 的读取兼容。
 - **码表本机离线设置页 + 英/简/繁三语支持**：新增 `SettingsMenu.mc`（`AppBase.getSettingsView()` + 原生 `WatchUi.Menu2`），与手机端 13 项设置 1:1 同步；支持 `eng / zhs / zht` 48 键 100% 对等。
-- **Connect IQ Store 纯商城发布门禁**：移除仓库中的侧载 `.prg` 产物；`verify.sh` 覆盖三语/只读与数值边界、4 档字库像素预算与栈帧静态校验、全部 7 款机型 `-l 3 -w` 零警告编译、单包 `VeloGlance-v2.6.6.iq` 完整性核验、4 档分辨率各 **51/51 VM 单元测试 PASS** 与实时模拟器冒烟。
+- **Connect IQ Store 纯商城发布门禁**：移除仓库中的侧载 `.prg` 产物；`verify.sh` 覆盖三语/只读与数值边界、4 档字库像素预算与栈帧静态校验、全部 7 款机型 `-l 3 -w` 零警告编译、单包 `VeloGlance-v2.8.0.iq` 完整性核验、4 档分辨率各 **62/62 VM 单元测试 PASS** 与实时模拟器冒烟。
 
 ---
 
@@ -65,7 +65,7 @@ veloglance-540/
 ├── CLAUDE.md                        # GEB L1 仓库全景地图
 ├── .github/workflows/
 │   └── static-checks.yml            # CI 静态、4 档资源与结构门禁流水线
-└── connectiq/                       # Garmin Connect IQ Monkey C 工程 (v2.6.6)
+└── connectiq/                       # Garmin Connect IQ Monkey C 工程 (v2.8.0)
     ├── manifest.xml                 # 7 款现代 Edge 目标设备，minApiLevel 4.2.0，eng/zhs/zht
     ├── monkey.jungle                # typecheck=3，按设备路由 4 档字库与 5 档图标，三语隔离
     ├── source/                      # 模块化视图、响应式渲染层、TelemetrySession、七大引擎与 51 项 VM 单测
@@ -92,7 +92,7 @@ veloglance-540/
 # 1. 运行零 SDK 静态检查（XML、三语键 eng/zhs/zht、4 档 36 套 BMFont、5 档图标、4 档像素预算与 GEB 同构）
 bash connectiq/scripts/verify.sh --static-only
 
-# 2. 运行全量 7 机型门禁并导出 Connect IQ Store 商店包（connectiq/bin/VeloGlance-v2.6.6.iq）
+# 2. 运行全量 7 机型门禁并导出 Connect IQ Store 商店包（connectiq/bin/VeloGlance-v2.8.0.iq）
 SIGNING_KEY=/path/to/developer_key.der bash connectiq/scripts/verify.sh
 
 # （可选）重新烘焙 4 档 7.5° 赛车斜体 Barlow Bold BMFont 与 4 档高清图标（macOS Swift）

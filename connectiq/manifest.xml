@@ -7,7 +7,7 @@
         entry="VeloGlanceApp"
         launcherIcon="@Drawables.LauncherIcon"
         minApiLevel="4.2.0"
-        version="2.7.0">
+        version="2.8.0">
         <iq:products>
             <iq:product id="edge540"/>
             <iq:product id="edge840"/>

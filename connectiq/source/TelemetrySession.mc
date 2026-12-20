@@ -20,9 +20,8 @@ class TelemetrySession {
     public static const TOP_TIME_LAP_RIDE = 0;
     public static const TOP_TIME_RIDE_ELAPSED = 1;
 
-    // Speed Sub-Row Left options (0=LP, 1=MAX)
-    public static const SPEED_LEFT_LP = 0;
-    public static const SPEED_LEFT_MAX = 1;
+    // Speed Sub-Row options (0=LP/AVG, 1=MAX/AVG, 2=Workout Timer/Power)
+    public static const SPEED_LEFT_LP = 0; public static const SPEED_LEFT_MAX = 1; public static const SPEED_LEFT_WORKOUT = 2;
 
     // Grade Sub-Slot options (0=Slope Wedge, 1=Gear Graphic+Num, 2=Temp+Wind Level, 3=Temp+Wind Speed)
     public static const GRADE_SUB_WEDGE = 0;
@@ -324,7 +323,7 @@ class TelemetrySession {
         try { wPrime = normalizeWPrimeProp(Properties.getValue("wPrimeJoules")); } catch (e) {}
 
         topTimeMode = resolveBoundedProp("topTimeMode", TOP_TIME_LAP_RIDE, TOP_TIME_LAP_RIDE, TOP_TIME_RIDE_ELAPSED);
-        speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_MAX);
+        speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_WORKOUT);
         gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WIND_SPEED);
         powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_WKG);
         powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_WKG);
@@ -399,7 +398,7 @@ class TelemetrySession {
             "lt" => lp[0], "ld" => lp[1], "la" => lp[2],
             "lps" => lp[3], "lpt" => lp[4], "l1" => lp[5], "ll" => lp[6],
             "lvd" => lp[7], "lvt" => lp[8], "lpa" => lp[9],
-            "wa" => workoutTracker.isActive, "wh" => workoutTracker.stepHash
+            "wa" => workoutTracker.isActive, "wh" => workoutTracker.stepHash, "wst" => workoutTracker.exportStepStartMs()
         };
         // Advance _lastCheckpointMs unconditionally so failed flash writes back off by CHECKPOINT_INTERVAL_MS
         _lastCheckpointMs = timerMs;
@@ -449,7 +448,7 @@ class TelemetrySession {
                 );
             }
             _lastLapRestored = lapOk;
-            workoutTracker.restoreState(asBool(d.get("wa")), asNum(d.get("wh")));
+            workoutTracker.restoreState(asBool(d.get("wa")), asNum(d.get("wh")), asNum(d.get("wst")));
 
             if (!npOk && !ztOk && !wpOk && !lapOk) {
                 return false;
@@ -511,7 +510,7 @@ class TelemetrySession {
     function onWorkoutStarted() as Void {
         var info = Activity.getActivityInfo();
         var tMs = resolveEffectiveLapTimerMs((info != null) ? info.timerTime : null);
-        if (!workoutTracker.onWorkoutStarted(tMs, System.getTimer()) || tMs == null) { return; }
+        if (!workoutTracker.onWorkoutStarted(tMs, System.getTimer(), powerEngine) || tMs == null) { return; }
         var startSec = (info != null && info.startTime != null) ? (info.startTime as Time.Moment).value() : _lastStartSec;
         triggerLapAt(tMs, startSec, (info != null) ? info.elapsedTime : _lastElapsedMs);
     }
@@ -592,8 +591,10 @@ class TelemetrySession {
 
         var nowMs = System.getTimer();
         var started = (timerMs != null && (timerMs as Number) > 0);
-        if (started && workoutTracker.update(timerMs, nowMs)) {
+        if (started && workoutTracker.update(timerMs, nowMs, powerEngine)) {
             triggerLapAt(timerMs, startSec, elapsedMs);
+        } else if (!started && speedSubLeft == SPEED_LEFT_WORKOUT) {
+            workoutTracker.previewStep(powerEngine);
         }
         powerEngine.update(info.currentPower, timerMs, isRecording);
         wPrimeEngine.update(info.currentPower, timerMs, elapsedMs, isRecording, isPaused);

@@ -16,7 +16,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     static const WIN_CHOICES = [3, 1, 10, 30];
     static const SPEED_LEFT_CHOICES = [
         TelemetrySession.SPEED_LEFT_LP,
-        TelemetrySession.SPEED_LEFT_MAX
+        TelemetrySession.SPEED_LEFT_MAX,
+        TelemetrySession.SPEED_LEFT_WORKOUT
     ];
     static const GRADE_SUB_CHOICES = [
         TelemetrySession.GRADE_SUB_WEDGE,
@@ -95,8 +96,8 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 4. Speed Sub-Row Left (LP / MAX)
-        var spdLeft = TelemetrySession.resolveBoundedProp("speedSubLeft", TelemetrySession.SPEED_LEFT_LP, 0, 1);
+        // 4. Speed Sub-Row (LP/AVG / MAX/AVG / Workout Timer/Power)
+        var spdLeft = TelemetrySession.resolveBoundedProp("speedSubLeft", TelemetrySession.SPEED_LEFT_LP, 0, 2);
         addItem(new WatchUi.MenuItem(
             WatchUi.loadResource(Rez.Strings.SpeedSubLeftTitle) as String,
             formatSpeedLeftLabel(spdLeft),
@@ -240,7 +241,13 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     }
 
     static function formatSpeedLeftLabel(slot as Number) as String {
-        return WatchUi.loadResource((slot == TelemetrySession.SPEED_LEFT_MAX) ? Rez.Strings.SpeedSubMax : Rez.Strings.SpeedSubLp) as String;
+        if (slot == TelemetrySession.SPEED_LEFT_MAX) {
+            return WatchUi.loadResource(Rez.Strings.SpeedSubMax) as String;
+        }
+        if (slot == TelemetrySession.SPEED_LEFT_WORKOUT) {
+            return WatchUi.loadResource(Rez.Strings.SpeedSubWorkout) as String;
+        }
+        return WatchUi.loadResource(Rez.Strings.SpeedSubLp) as String;
     }
 
     static function formatGradeSubSlotLabel(slot as Number) as String {
@@ -317,7 +324,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             saved = writeProp("powerWindow", nxt);
             if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatWindowLabel(nxt)); }
         } else if (id == :speedSubLeft) {
-            var cur = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 1);
+            var cur = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 2);
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES);
             saved = writeProp("speedSubLeft", nxt);
             if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt)); }

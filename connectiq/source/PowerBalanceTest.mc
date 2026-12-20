@@ -86,7 +86,7 @@ module PowerBalanceTest {
     function testUnifiedSlotsAndSettingsParityCycles(logger as Test.Logger) as Boolean {
         var origTop = TelemetrySession.resolveBoundedProp("topTimeMode", 0, 0, 1);
         var origWin = TelemetrySession.resolvePowerWindowProp();
-        var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 1);
+        var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 2);
         var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
         var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 11);
         var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 11);
@@ -210,6 +210,9 @@ module PowerBalanceTest {
                 VeloGlanceSettingsMenu.formatWindowLabel(30).length() == 0 ||
                 VeloGlanceSettingsMenu.formatSpeedLeftLabel(0).length() == 0 ||
                 VeloGlanceSettingsMenu.formatSpeedLeftLabel(1).length() == 0 ||
+                VeloGlanceSettingsMenu.formatSpeedLeftLabel(2).length() == 0 ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_MAX, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_WORKOUT ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_WORKOUT, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_LP ||
                 VeloGlanceSettingsMenu.formatGradeSubSlotLabel(0).length() == 0 ||
                 VeloGlanceSettingsMenu.formatGradeSubSlotLabel(1).length() == 0 ||
                 VeloGlanceSettingsMenu.formatGradeSubSlotLabel(2).length() == 0 ||

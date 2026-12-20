@@ -98,7 +98,12 @@ class VeloGlanceView extends WatchUi.DataField {
         // Flat top-level dispatch: each band pops its stack frame before the next begins
         TelemetryBands.drawTopTimeBar(dc, _session, _rm, isNight);
         VectorIcons.drawSpeedBar(dc, _session.speedKmh, _rm.speedBarY, _rm.canvasW, _rm.speedBarH, isNight);
-        TelemetryBands.drawSpeed(dc, _session, _rm, fg, muted, divCol);
+        TelemetryBands.drawSpeed(dc, _session, _rm, fg, muted);
+        if (_session.speedSubLeft == TelemetrySession.SPEED_LEFT_WORKOUT) {
+            WorkoutRenderer.drawSpeedSubRow(dc, _session, _rm, fg, muted, divCol, isNight);
+        } else {
+            TelemetryBands.drawSpeedSubRow(dc, _session, _rm, fg, muted, divCol);
+        }
         TelemetryBands.drawGrade(dc, _session, _rm, fg, muted);
         if (_session.gradeSubSlot == TelemetrySession.GRADE_SUB_GEAR) {
             TelemetryBands.drawGradeGear(dc, _session, _rm, fg, muted, track, isNight);

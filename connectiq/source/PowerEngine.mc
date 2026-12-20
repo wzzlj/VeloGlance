@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang 的基础类型与 Toybox.Math 的四次方根/舍入运算
-// [OUTPUT]: 导出 PowerEngine 类，提供 1s/3s/10s/30s 同源时间归一化功率、精确/取整 NP、有效功率时长、原始 1s 6 区时间累计（0W 严格冻结）与静态自定义分区格式化
+// [OUTPUT]: 导出 PowerEngine 类，提供 1s/3s/10s/30s 同源时间归一化功率、getPower10s/getZoneBoundsWatts、精确/取整 NP、有效功率时长、原始 1s 6 区时间累计（0W 严格冻结）与静态自定义分区格式化
 // [POS]: 功率核心算法引擎，被 TelemetrySession 持有与驱动，无 UI 或 Storage 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -481,6 +481,44 @@ class PowerEngine {
                 zoneSec[zSlot] += deltaSec;
             }
         }
+    }
+
+    // Returns 10s rolling power without allocating a new buffer (aligns with WORKOUT_STEP_TARGET_POWER_10S)
+    function getPower10s() as Number? {
+        if (!_hasLivePower) {
+            return null;
+        }
+        if (_cnt30 > 0 && !_wasPaused) {
+            var n10 = (_validSince > 0 && _validSince < 10) ? _validSince : 10;
+            return computeTailMean30(n10);
+        }
+        return displayPower;
+    }
+
+    // Maps 1-based power zone (1..7) to [lowW, highW] using Garmin native custom zones or Coggan fallback.
+    // Open upper caps (>= 3500W sentinel) emit null highW; unmapped trailing zones return false.
+    function getZoneBoundsWatts(zoneIdx as Number, outBounds as Array<Number?>) as Boolean {
+        if (zoneIdx < 1 || zoneIdx > 7 || outBounds.size() < 2) {
+            return false;
+        }
+        outBounds[0] = null;
+        outBounds[1] = null;
+        if (zoneIdx == 1) {
+            outBounds[0] = 0;
+            if (_zoneMaxW[0] < 3500.0) {
+                outBounds[1] = Math.round(_zoneMaxW[0]).toNumber();
+            }
+            return true;
+        }
+        var prevMax = _zoneMaxW[zoneIdx - 2];
+        if (prevMax >= 3500.0) {
+            return false;
+        }
+        outBounds[0] = Math.round(prevMax).toNumber();
+        if (zoneIdx <= 6 && _zoneMaxW[zoneIdx - 1] < 3500.0) {
+            outBounds[1] = Math.round(_zoneMaxW[zoneIdx - 1]).toNumber();
+        }
+        return true;
     }
 
     private function resolveWindowSec(windowSec as Number) as Number {

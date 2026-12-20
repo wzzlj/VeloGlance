@@ -47,6 +47,7 @@
             <settingConfig type="list">
                 <listEntry value="0">@Strings.SpeedSubLp</listEntry>
                 <listEntry value="1">@Strings.SpeedSubMax</listEntry>
+                <listEntry value="2">@Strings.SpeedSubWorkout</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.GradeSubSlotTitle">

@@ -12,9 +12,10 @@
     <string id="PowerMode1s">即时（1 秒）</string>
     <string id="PowerMode10s">10 秒平均</string>
     <string id="PowerMode30s">30 秒平均</string>
-    <string id="SpeedSubLeftTitle">速度副行·左</string>
-    <string id="SpeedSubLp">圈均速（LP）</string>
-    <string id="SpeedSubMax">极速（MAX）</string>
+    <string id="SpeedSubLeftTitle">速度副行</string>
+    <string id="SpeedSubLp">圈均速 / 均速（LP / AVG）</string>
+    <string id="SpeedSubMax">极速 / 均速（MAX / AVG）</string>
+    <string id="SpeedSubWorkout">课程（倒计时 / 功率）</string>
     <string id="GradeSubSlotTitle">坡度数字下方栏位</string>
     <string id="GradeSubSlotWedge">斜坡图形</string>
     <string id="GradeSubSlotGear">档位（图形+数字）</string>

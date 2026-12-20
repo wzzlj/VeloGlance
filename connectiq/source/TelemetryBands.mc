@@ -353,14 +353,13 @@ module TelemetryBands {
         }
     }
 
-    // 2a. Left Motion Band: Italic Speed + stacked italic "km /h" (or "mi /h") + "LP / AVG" slash row
+    // 2a. Left Motion Band: Italic Speed + stacked italic "km /h" (or "mi /h"); sub-row split out for flat dispatch
     function drawSpeed(
         dc as Graphics.Dc,
         session as TelemetrySession,
         rm as RenderMetrics,
         fg as Number,
-        muted as Number,
-        divCol as Number
+        muted as Number
     ) as Void {
         var spdStr = formatSpeed(toDisplaySpeed(session.speedKmh, rm.isStatuteDist));
         var spdW = dc.getTextWidthInPixels(spdStr, rm.fSpeed);
@@ -373,7 +372,17 @@ module TelemetryBands {
         dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(unitX, unitBotY - rm.bLbl - rm.sx(1), rm.fLbl, rm.distUnitStr, Graphics.TEXT_JUSTIFY_LEFT);
         dc.drawText(unitX, unitBotY, rm.fLbl, "/h", Graphics.TEXT_JUSTIFY_LEFT);
+    }
 
+    // 2a-sub. Speed Sub-Row: "LP / AVG" or "MAX / AVG" (Workout mode dispatched flatly to WorkoutRenderer)
+    function drawSpeedSubRow(
+        dc as Graphics.Dc,
+        session as TelemetrySession,
+        rm as RenderMetrics,
+        fg as Number,
+        muted as Number,
+        divCol as Number
+    ) as Void {
         var isMaxLeft = (session.speedSubLeft == TelemetrySession.SPEED_LEFT_MAX);
         var leftLbl = isMaxLeft ? "MAX" : "LP";
         var wLeftLbl = isMaxLeft ? rm.wMaxMicro : rm.wLpMicro;
