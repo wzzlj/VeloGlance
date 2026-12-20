@@ -1,4 +1,4 @@
-# VeloGlance `v2.8.0`
+# VeloGlance `v2.8.1`
 
 专为 **Garmin Edge 全系列（540 / 840 / 1040 / 550 / 850 / 1050 / 1060）** 打造的高对比度 Connect IQ 全屏数据字段（Complex DataField）。围绕 **35 km/h 强光一瞥即读、纯白无卡片赛车斜体排印（7.5° Barlow Bold Italic）、4 档分辨率独立光学字库、自动公/英制单位与跨地区像素级一致** 设计，涵盖顶栏实时速度色带、`1s / 3s / 10s / 30s` 巨幅功率主区、Zwift 6 区时间堆叠条、W′ 无氧余额、ClimbPro 坡度楔形、悬浮 36 秒心率折线、心电 5 色心形、Z5 红区告警与气压海拔。
 
@@ -24,7 +24,7 @@
   - 顶栏正下方紧贴 **2 px 右端斜切实时速度条**（`0–50 km/h` 动态比例推进），采用纯 64 色高可见亮绿（白天 `0x00FF00` / 夜间 `0x55FF55`）。
 - **纯白无卡片速左坡右双区（公/英制自适应）**：
   - 左侧：`44 px` 赛车斜体 **Barlow Bold** 实时速度 + 叠排斜体 `km /h`（英制自动切 `mi /h`，分屏自动切 `mph`），正下方斜杠行 `LP / AVG`（单圈均速 / 全程均速，常规骑速保持 14 px 清晰字号，`≥ 100` 自动切整数防越界）。
-  - 右侧：`24 px` 斜体坡度数字 + `%` 与 ClimbPro 风格 7 色实心斜坡楔形（`±1.0%` 平路防锯齿、`12%` 满格、25 m 距离抽稀快捷窗口、低速停走缓存过期与气压跳变过滤）。
+  - 右侧：无框等高居中双槽（`右上区·上` 默认 **ClimbPro 多色坡度数字**，`右上区·下` 默认 **坡度图形**），两槽之间纯留白且均支持 **8 项自由互换**（坡度数字 / 坡度图形 / G1 撞色电变档位 / 功体比 `W/kg` / 功率百分比 `%FTP` / 温度+风级 / 温度+风速 / 空白关闭）；`W/kg` 与 `%FTP` 严格跟随主功率 `1s/3s/10s/30s` 平滑窗口并同步功率区着色。
 - **无卡片 68 px 巨幅功率主区 + 30s 滚动功率 + 纯 64 色 MIP 日/夜双盘**：
   - 全屏纯白无灰卡基底，顶沿集成 **Zwift 风格 6 功率区时间堆叠状态条**（`220 × 6 px`，按 1 Hz 整秒骑行时间比例实时堆叠，未骑区间不占位，已骑保底 `3 px`、`Z6+Z7` 合并于第 6 段；当前所在区间增高至 `10 px` 并保底 `12 px` 宽，白天以 `1 px` 黑外 + `1 px` 白内双框强调、夜间以 `1 px` 纯白框强调，Auto Pause 与 0W 滑行冻结且随 `vg_ckpt_v1` 持久化）。
   - **68 px 赛车斜体主功率 + 100% 自动跟随佳明原生 FTP 与自定义功率区**：`≥ 1000 W` 冲刺自动切副档字号并内置斜体悬伸防撞补偿；支持 `1s / 3s / 10s / 30s` 四档主功率平滑窗口；右侧同轴叠柱基线贴齐主功率底线，上方为专用 `barlow_zone` 斜体实心 `Z1–Z7` 徽章（夜间高亮度区间自动切黑字反差），下方紧贴斜体窗口单位（`3s W` / `30s W` 等）。**自动直读码表原生 FTP 与自定义骑行功率区**（在 Garmin Connect 自由修改每区瓦数/百分比，赛中显示与赛后 Garmin Connect 报告的“各功率区时间统计”100% 对齐；老固件或未配置自动回退 Coggan 7 区，设置页只读展示当前生效值，零重复配置）；白天与夜间全量色值严格落在 64 色 MIP 硬件网格 `{00, 55, AA, FF}`（白天：`Z1 0x555555` / `Z2 0x0055AA` / `Z3 0x00AA00` / `Z4 0xAA5500` / `Z5 0xFF5500` / `Z6 0xAA0000` / `Z7 0x5500AA`；告警胶囊 `0xFF0000`）。
@@ -47,7 +47,7 @@
 - **响应式几何引擎 + Edge 540 逐像素恒等**：`RenderMetrics` 在 `onLayout` 一次缓存全部横纵锚点、呼吸间距、矢量图元倍率与自适应分屏阈值——在 `246 × 322`（540/840）上与 `v2.4.0` 保持 **0 像素偏差**（由 VM 单元测试锁死），在 `1040 / 550 / 850 / 1050 / 1060` 高分修长屏上纵向五段均匀呼吸、矢量图标与 E3 心率折线等比锐利放大。
 - **自动直读佳明原生 FTP 与自定义功率区（100% 赛中/赛后对齐）**：通过 `UserProfile.getFunctionalThresholdPower` 与 `UserProfile.getPowerZones` 自动同步用户在 Garmin Connect 配置的 FTP 与自定义功率分区（支持极化训练拉宽 Z2 或教练定制分区，并与码表原生页及赛后 Garmin Connect 功率区时间报告 100% 对齐；设置页只读展示实时生效值，不再需要手动重复输入 FTP）；同步修复 Edge 骑行心率区 `minZ1 == 0` 的读取兼容。
 - **码表本机离线设置页 + 英/简/繁三语支持**：新增 `SettingsMenu.mc`（`AppBase.getSettingsView()` + 原生 `WatchUi.Menu2`），与手机端 13 项设置 1:1 同步；支持 `eng / zhs / zht` 48 键 100% 对等。
-- **Connect IQ Store 纯商城发布门禁**：移除仓库中的侧载 `.prg` 产物；`verify.sh` 覆盖三语/只读与数值边界、4 档字库像素预算与栈帧静态校验、全部 7 款机型 `-l 3 -w` 零警告编译、单包 `VeloGlance-v2.8.0.iq` 完整性核验、4 档分辨率各 **62/62 VM 单元测试 PASS** 与实时模拟器冒烟。
+- **Connect IQ Store 纯商城发布门禁**：移除仓库中的侧载 `.prg` 产物；`verify.sh` 覆盖三语/只读与数值边界、16 项设置 1:1 同构、4 档字库像素预算与栈帧静态校验、全部 7 款机型 `-l 3 -w` 零警告编译、单包 `VeloGlance-v2.8.1.iq` 完整性核验、4 档分辨率各 **65/65 VM 单元测试 PASS** 与实时模拟器冒烟。
 
 ---
 
@@ -65,7 +65,7 @@ veloglance-540/
 ├── CLAUDE.md                        # GEB L1 仓库全景地图
 ├── .github/workflows/
 │   └── static-checks.yml            # CI 静态、4 档资源与结构门禁流水线
-└── connectiq/                       # Garmin Connect IQ Monkey C 工程 (v2.8.0)
+└── connectiq/                       # Garmin Connect IQ Monkey C 工程 (v2.8.1)
     ├── manifest.xml                 # 7 款现代 Edge 目标设备，minApiLevel 4.2.0，eng/zhs/zht
     ├── monkey.jungle                # typecheck=3，按设备路由 4 档字库与 5 档图标，三语隔离
     ├── source/                      # 模块化视图、响应式渲染层、TelemetrySession、七大引擎与 51 项 VM 单测
@@ -92,7 +92,7 @@ veloglance-540/
 # 1. 运行零 SDK 静态检查（XML、三语键 eng/zhs/zht、4 档 36 套 BMFont、5 档图标、4 档像素预算与 GEB 同构）
 bash connectiq/scripts/verify.sh --static-only
 
-# 2. 运行全量 7 机型门禁并导出 Connect IQ Store 商店包（connectiq/bin/VeloGlance-v2.8.0.iq）
+# 2. 运行全量 7 机型门禁并导出 Connect IQ Store 商店包（connectiq/bin/VeloGlance-v2.8.1.iq）
 SIGNING_KEY=/path/to/developer_key.der bash connectiq/scripts/verify.sh
 
 # （可选）重新烘焙 4 档 7.5° 赛车斜体 Barlow Bold BMFont 与 4 档高清图标（macOS Swift）

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang、Toybox.Math、Toybox.Time 与 Toybox.Weather 提供气象缓存、观测时效校验、三角角度转换与数值清洗
-// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS/体重/功体比纯函数
+// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS/体重/功体比/%FTP 纯函数
 // [POS]: connectiq/source 的环境气象与派生指标辅助引擎，由 TelemetrySession 持有，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -229,6 +229,16 @@ class EnvironmentEngine {
         var v = p.toFloat() / w;
         if (v != v || v < 0.0) { return null; }
         return (v > 99.9) ? 99.9 : v;
+    }
+
+    // Computes %FTP integer directly from active primary power window value and activeFtp (0W -> 0, capped <= 999)
+    static function computePctFtp(powerVal as Number?, ftp as Number) as Number? {
+        if (powerVal == null || ftp <= 0) { return null; }
+        var p = powerVal as Number;
+        if (p < 0) { return null; }
+        if (p == 0) { return 0; }
+        var pct = Math.round((p.toFloat() * 100.0) / ftp.toFloat()).toNumber();
+        return (pct > 999) ? 999 : pct;
     }
 
     // Zero-allocation scalar gear sanitizers (avoids 2 heap Array allocations per second in 1 Hz compute)

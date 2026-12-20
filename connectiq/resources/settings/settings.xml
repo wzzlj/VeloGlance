@@ -6,6 +6,7 @@
         <property id="topTimeMode" type="number">0</property>
         <property id="powerWindow" type="number">3</property>
         <property id="speedSubLeft" type="number">0</property>
+        <property id="rightSlotTop" type="number">5</property>
         <property id="gradeSubSlot" type="number">0</property>
         <property id="powerSubLeft" type="number">0</property>
         <property id="powerSubMid" type="number">1</property>
@@ -50,12 +51,28 @@
                 <listEntry value="2">@Strings.SpeedSubWorkout</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.GradeSubSlotTitle">
+        <setting propertyKey="@Properties.rightSlotTop" title="@Strings.RightSlotTopTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.GradeSubSlotWedge</listEntry>
-                <listEntry value="1">@Strings.GradeSubSlotGear</listEntry>
-                <listEntry value="2">@Strings.GradeSubSlotWindLevel</listEntry>
-                <listEntry value="3">@Strings.GradeSubSlotWindSpeed</listEntry>
+                <listEntry value="5">@Strings.RightSlotGradeNum</listEntry>
+                <listEntry value="0">@Strings.RightSlotWedge</listEntry>
+                <listEntry value="1">@Strings.RightSlotGear</listEntry>
+                <listEntry value="4">@Strings.RightSlotWkg</listEntry>
+                <listEntry value="6">@Strings.RightSlotPctFtp</listEntry>
+                <listEntry value="2">@Strings.RightSlotWindLevel</listEntry>
+                <listEntry value="3">@Strings.RightSlotWindSpeed</listEntry>
+                <listEntry value="7">@Strings.RightSlotOff</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.RightSlotBotTitle">
+            <settingConfig type="list">
+                <listEntry value="5">@Strings.RightSlotGradeNum</listEntry>
+                <listEntry value="0">@Strings.RightSlotWedge</listEntry>
+                <listEntry value="1">@Strings.RightSlotGear</listEntry>
+                <listEntry value="4">@Strings.RightSlotWkg</listEntry>
+                <listEntry value="6">@Strings.RightSlotPctFtp</listEntry>
+                <listEntry value="2">@Strings.RightSlotWindLevel</listEntry>
+                <listEntry value="3">@Strings.RightSlotWindSpeed</listEntry>
+                <listEntry value="7">@Strings.RightSlotOff</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerSubLeft" title="@Strings.PowerSubLeftTitle">

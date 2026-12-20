@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Application.Properties/Lang/WatchUi、PowerEngine、TelemetrySession、VeloGlanceView 与 Rez.Strings
-// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 15 项机上三语 Menu2 界面
+// [OUTPUT]: 导出 VeloGlanceSettingsMenu 与 VeloGlanceSettingsDelegate，提供与手机 Connect IQ 设置 1:1 完全一致的 16 项机上三语 Menu2 界面
 // [POS]: connectiq/source 的机上设置界面模块，由 VeloGlanceApp.getSettingsView 按需实例化（不常驻 DataField 堆内存）
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -19,11 +19,15 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         TelemetrySession.SPEED_LEFT_MAX,
         TelemetrySession.SPEED_LEFT_WORKOUT
     ];
-    static const GRADE_SUB_CHOICES = [
-        TelemetrySession.GRADE_SUB_WEDGE,
-        TelemetrySession.GRADE_SUB_GEAR,
-        TelemetrySession.GRADE_SUB_WIND_LEVEL,
-        TelemetrySession.GRADE_SUB_WIND_SPEED
+    static const RIGHT_SLOT_CHOICES = [
+        TelemetrySession.RIGHT_SLOT_GRADE_NUM,
+        TelemetrySession.RIGHT_SLOT_WEDGE,
+        TelemetrySession.RIGHT_SLOT_GEAR,
+        TelemetrySession.RIGHT_SLOT_WKG,
+        TelemetrySession.RIGHT_SLOT_PCT_FTP,
+        TelemetrySession.RIGHT_SLOT_WIND_LEVEL,
+        TelemetrySession.RIGHT_SLOT_WIND_SPEED,
+        TelemetrySession.RIGHT_SLOT_OFF
     ];
     static const SPARK_CHOICES = [
         TelemetrySession.SPARK_HR,
@@ -105,11 +109,18 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             null
         ));
 
-        // 5. Grade Sub-Slot (Slope Graphic / Gear Graphic+2-9 / Temp+Wind Level / Temp+Wind Speed)
-        var gradeSub = TelemetrySession.resolveBoundedProp("gradeSubSlot", TelemetrySession.GRADE_SUB_WEDGE, 0, 3);
+        // 7-8. Upper-Right Dual Slots (Top / Bottom — unified 8-option pool)
+        var rTop = TelemetrySession.resolveBoundedProp("rightSlotTop", TelemetrySession.RIGHT_SLOT_GRADE_NUM, 0, 7);
         addItem(new WatchUi.MenuItem(
-            WatchUi.loadResource(Rez.Strings.GradeSubSlotTitle) as String,
-            formatGradeSubSlotLabel(gradeSub),
+            WatchUi.loadResource(Rez.Strings.RightSlotTopTitle) as String,
+            formatRightSlotLabel(rTop),
+            :rightSlotTop,
+            null
+        ));
+        var rBot = TelemetrySession.resolveBoundedProp("gradeSubSlot", TelemetrySession.RIGHT_SLOT_WEDGE, 0, 7);
+        addItem(new WatchUi.MenuItem(
+            WatchUi.loadResource(Rez.Strings.RightSlotBotTitle) as String,
+            formatRightSlotLabel(rBot),
             :gradeSubSlot,
             null
         ));
@@ -250,17 +261,29 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         return WatchUi.loadResource(Rez.Strings.SpeedSubLp) as String;
     }
 
-    static function formatGradeSubSlotLabel(slot as Number) as String {
-        if (slot == TelemetrySession.GRADE_SUB_GEAR) {
-            return WatchUi.loadResource(Rez.Strings.GradeSubSlotGear) as String;
+    static function formatRightSlotLabel(slot as Number) as String {
+        if (slot == TelemetrySession.RIGHT_SLOT_GRADE_NUM) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotGradeNum) as String;
         }
-        if (slot == TelemetrySession.GRADE_SUB_WIND_LEVEL) {
-            return WatchUi.loadResource(Rez.Strings.GradeSubSlotWindLevel) as String;
+        if (slot == TelemetrySession.RIGHT_SLOT_GEAR) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotGear) as String;
         }
-        if (slot == TelemetrySession.GRADE_SUB_WIND_SPEED) {
-            return WatchUi.loadResource(Rez.Strings.GradeSubSlotWindSpeed) as String;
+        if (slot == TelemetrySession.RIGHT_SLOT_WKG) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotWkg) as String;
         }
-        return WatchUi.loadResource(Rez.Strings.GradeSubSlotWedge) as String;
+        if (slot == TelemetrySession.RIGHT_SLOT_PCT_FTP) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotPctFtp) as String;
+        }
+        if (slot == TelemetrySession.RIGHT_SLOT_WIND_LEVEL) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotWindLevel) as String;
+        }
+        if (slot == TelemetrySession.RIGHT_SLOT_WIND_SPEED) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotWindSpeed) as String;
+        }
+        if (slot == TelemetrySession.RIGHT_SLOT_OFF) {
+            return WatchUi.loadResource(Rez.Strings.RightSlotOff) as String;
+        }
+        return WatchUi.loadResource(Rez.Strings.RightSlotWedge) as String;
     }
 
     static function formatSparklineLabel(mode as Number) as String {
@@ -328,11 +351,10 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES);
             saved = writeProp("speedSubLeft", nxt);
             if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt)); }
+        } else if (id == :rightSlotTop) {
+            saved = cycleRightSlot(item, "rightSlotTop", TelemetrySession.RIGHT_SLOT_GRADE_NUM);
         } else if (id == :gradeSubSlot) {
-            var cur = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
-            var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.GRADE_SUB_CHOICES);
-            saved = writeProp("gradeSubSlot", nxt);
-            if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatGradeSubSlotLabel(nxt)); }
+            saved = cycleRightSlot(item, "gradeSubSlot", TelemetrySession.RIGHT_SLOT_WEDGE);
         } else if (id == :powerSubLeft) {
             saved = cyclePowerSub(item, "powerSubLeft", TelemetrySession.PSUB_NP);
         } else if (id == :powerSubMid) {
@@ -362,6 +384,16 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
         if (saved && _view != null) {
             (_view as VeloGlanceView).reloadSettings();
         }
+    }
+
+    private function cycleRightSlot(item as WatchUi.MenuItem, key as String, defVal as Number) as Boolean {
+        var cur = TelemetrySession.resolveBoundedProp(key, defVal, 0, 7);
+        var nxt = VeloGlanceSettingsMenu.nextInCycle(cur, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES);
+        if (writeProp(key, nxt)) {
+            item.setSubLabel(VeloGlanceSettingsMenu.formatRightSlotLabel(nxt));
+            return true;
+        }
+        return false;
     }
 
     private function cyclePowerSub(item as WatchUi.MenuItem, key as String, defVal as Number) as Boolean {

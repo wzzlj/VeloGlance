@@ -1,11 +1,11 @@
 // [INPUT]: 依赖 Toybox.Lang 基础数值与数组类型
 // [OUTPUT]: 导出 246x322 基准网格比例参考常量、速度条/功率条基元与 Day/Night 64色 MIP 调色板及对比度函数
-// [POS]: connectiq/source 的视觉令牌与调色板单一真源，被 RenderMetrics、VectorIcons、PowerDeckRenderer、SparklineRenderer、TelemetryBands 与 VeloGlanceView 引用
+// [POS]: connectiq/source 的视觉令牌与调色板单一真源，被 RenderMetrics、VectorIcons、PowerDeckRenderer、SparklineRenderer、UpperRightRenderer、TelemetryBands 与 VeloGlanceView 引用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Lang;
 
-// VeloGlance v2.6.6 — Edge Series (246x322 reference grid scaled across 540/840/1040/550/850/1050/1060) & 64-Color MIP Palette
+// VeloGlance v2.8.1 — Edge Series (246x322 reference grid scaled across 540/840/1040/550/850/1050/1060) & 64-Color MIP Palette
 module LayoutMetrics {
     const CANVAS_W = 246;
     const CANVAS_H = 322;
@@ -44,9 +44,17 @@ module LayoutMetrics {
     // Live Speed accent bar color (Day — exact native 64-color MIP bright green 0x00FF00)
     const DAY_SPD_BAR_BASE = 0x00FF00;
 
-    // Electronic shifting active gear bar accent (Day MIP Blue / Night MIP Sky Blue — pure 64-color channels)
+    // Electronic shifting badge & semantic gear colors (pure 64-color MIP channels)
     const DAY_GEAR_ACTIVE = 0x0055AA;
     const NIGHT_GEAR_ACTIVE = 0x55AAFF;
+    const DAY_GEAR_BIG = 0xFF5500;
+    const NIGHT_GEAR_BIG = 0xFFAA00;
+    const DAY_GEAR_MID = 0xAA5500;
+    const NIGHT_GEAR_MID = 0xFFFF55;
+    const DAY_GEAR_SMALL = 0x00AA00;
+    const NIGHT_GEAR_SMALL = 0x55FF55;
+    const DAY_GEAR_CROSS = 0xFF0000;
+    const NIGHT_GEAR_CROSS = 0xFF5555;
 
     // Relative wind semantic arrow colors (Headwind Red, Tailwind Green, Crosswind Blue — pure 64-color channels)
     const DAY_WIND_HEAD = 0xFF0000;

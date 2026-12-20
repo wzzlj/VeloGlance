@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-62}"
+MIN_TESTS="${MIN_TESTS:-65}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -233,8 +233,9 @@ if settings_xml in parsed_xml:
         fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
     if list_entries.get("speedSubLeft") != ["0", "1", "2"]:
         fail(f"settings.xml: speedSubLeft must expose ['0', '1', '2'], got {list_entries.get('speedSubLeft')}")
-    if list_entries.get("gradeSubSlot") != ["0", "1", "2", "3"]:
-        fail(f"settings.xml: gradeSubSlot must expose ['0', '1', '2', '3'], got {list_entries.get('gradeSubSlot')}")
+    for rk in ("rightSlotTop", "gradeSubSlot"):
+        if list_entries.get(rk) != ["5", "0", "1", "4", "6", "2", "3", "7"]:
+            fail(f"settings.xml: {rk} must expose unified 8 entries [5,0,1,4,6,2,3,7], got {list_entries.get(rk)}")
     if list_entries.get("sparklineMode") != ["0", "1"]:
         fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
     for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
@@ -308,7 +309,7 @@ REQUIRED_GLYPHS = {
     "barlow_44.fnt": "0123456789.-",
     "barlow_36.fnt": "0123456789-/",
     "barlow_24.fnt": "0123456789.+:-",
-    "barlow_zone.fnt": "Z0123456789-:",
+    "barlow_zone.fnt": "Z0123456789-:.+",
     "barlow_sub_17.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
     "barlow_lbl_13.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
     "barlow_micro_8.fnt": "0123456789AMP",
@@ -568,8 +569,25 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         if p3_t2 > psub_limit:
             fail(f"[{tier_label}] Power Sub-Row 3-widest Tier-2 budget {p3_t2}px > {psub_limit}px")
 
-    # (6) Speed sub-row ("MAX 44.4 / AVG 44.4"), Speed vs Grade, & Grade Sub-Slot (Gear "2-12" & Weather "-10°C") never collide
-    if {"barlow_44.fnt", "barlow_24.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
+    # Map (canvas_w, ref_h) -> canvas_h for vertical dual-slot ink clearance gate
+    TIER_CANVAS_H = {246: 322, 282: 470, 420: 600, 480: 800}
+    font_meta: dict[str, tuple[int, int, dict[int, tuple[int, int]]]] = {}
+    for fn_meta in ("barlow_68.fnt", "barlow_44.fnt", "barlow_36.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"):
+        fp = connectiq_dir / tier_dir_name / "fonts" / fn_meta
+        if fp.is_file():
+            ftxt = fp.read_text(encoding="utf-8", errors="replace")
+            fcm = common_re.search(ftxt)
+            fckv = {k: int(v) for k, v in char_kv_re.findall(fcm.group(1))} if fcm else {}
+            yb_map: dict[int, tuple[int, int]] = {}
+            for fln in ftxt.splitlines():
+                if fln.startswith("char "):
+                    fkv = {k: int(v) for k, v in char_kv_re.findall(fln)}
+                    if {"id", "yoffset", "height"}.issubset(fkv):
+                        yb_map[fkv["id"]] = (fkv["yoffset"], fkv["yoffset"] + fkv["height"])
+            font_meta[fn_meta] = (fckv.get("lineHeight", 0), fckv.get("base", 0), yb_map)
+
+    # (6) Speed sub-row ("MAX 44.4 / AVG 44.4"), Speed vs Grade, & Upper-Right Frameless Dual Slots (8 modes)
+    if {"barlow_44.fnt", "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
         spd_sub_w = (
             text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
             + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
@@ -590,27 +608,80 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         )
         if wo_ext_w > spd_limit:
             fail(f"[{tier_label}] Workout sub-row '1:15:00 / 1000-1200W' T2 {wo_ext_w}px > {spd_limit}px")
-        grade_sub_box = margin_r - sx_for(canvas_w, 168)
-        gear_num_w = text_px("barlow_lbl_13.fnt", "2-12")
-        if gear_num_w > grade_sub_box:
-            fail(f"[{tier_label}] Grade Sub-Slot gear label '2-12' ({gear_num_w}px) > box width ({grade_sub_box}px)")
-        # W1+U1 single-row Temp+Wind Level: common "19° [dart] 2" fits fSubVal; extreme "-10° [dart] 12" fits Tier-2 fLbl
-        w1_common = text_px("barlow_sub_17.fnt", "19°") + sx_for(canvas_w, 4) + (sx_for(canvas_w, 6) * 2) + sx_for(canvas_w, 3) + text_px("barlow_sub_17.fnt", "2")
-        if w1_common > grade_sub_box:
-            fail(f"[{tier_label}] Grade Sub-Slot W1+U1 '19° ↗ 2' ({w1_common}px) > box width ({grade_sub_box}px)")
-        w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
-        if w1_ext > grade_sub_box:
-            fail(f"[{tier_label}] Grade Sub-Slot W1+U1 extreme '-10° ↗ 12' ({w1_ext}px) > box width ({grade_sub_box}px)")
-        # W2+U2 two-row Temp+Wind Speed: bottom "[dart] 120km/h" fits inside right wind speed box (minRowX = sx(164))
-        w2_box = margin_r - sx_for(canvas_w, 164)
-        w2_ext = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "120") + text_px("barlow_lbl_13.fnt", "km/h")
-        if w2_ext > w2_box:
-            fail(f"[{tier_label}] Grade Sub-Slot W2+U2 '↗ 120km/h' ({w2_ext}px) > box width ({w2_box}px)")
+        # Frameless dual-slot cavity (slotL=sx(168)..margin_r)
+        slot_l = sx_for(canvas_w, 168)
+        slot_w = margin_r - slot_l
+        if slot_l <= margin_x + spd_limit:
+            fail(f"[{tier_label}] Upper-Right slotL ({slot_l}px) overlaps speed sub-row limit ({margin_x + spd_limit}px)")
+        # Mode 5: Grade numeral '+9.9%' in fZoneBadge stays unshrunk inside slot_w
+        grd_over = 1
+        grd_zone_w = text_px("barlow_zone.fnt", "+9.9") + grd_over + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
+        if grd_zone_w > slot_w:
+            fail(f"[{tier_label}] Upper-Right Mode 5 '+9.9%' fZoneBadge ({grd_zone_w}px) > slotW ({slot_w}px)")
+        # Mode 1: Gear '[G] 2-12' T1 (regular gap sx(3)) & '[G] 12/12' T2 (fLbl)
+        g_pill_w = text_px("barlow_lbl_13.fnt", "G") + (sx_for(canvas_w, 2) * 2)
+        g1_2_12 = g_pill_w + sx_for(canvas_w, 3) + text_px("barlow_sub_17.fnt", "2-12")
+        if g1_2_12 > slot_w:
+            fail(f"[{tier_label}] Upper-Right G1 '[G] 2-12' T1 ({g1_2_12}px) > slotW ({slot_w}px)")
+        g1_1x = g_pill_w + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12/12")
+        if g1_1x > slot_w:
+            fail(f"[{tier_label}] Upper-Right G1 '[G] 12/12' T2 ({g1_1x}px) > slotW ({slot_w}px)")
+        # Modes 4 & 6: W/kg ('12.5' / 'W/kg') and %FTP ('999' / '%FTP')
+        for m_lbl, m_val, m_unit in [("W/kg", "12.5", "W/kg"), ("%FTP", "999", "%FTP")]:
+            mv_w = text_px("barlow_zone.fnt", m_val)
+            mu_w = text_px("barlow_lbl_13.fnt", m_unit)
+            if mv_w > slot_w:
+                fail(f"[{tier_label}] Upper-Right {m_lbl} '{m_val}' fZoneBadge ({mv_w}px) > slotW ({slot_w}px)")
+            if mu_w > slot_w:
+                fail(f"[{tier_label}] Upper-Right {m_lbl} '{m_unit}' ({mu_w}px) > slotW ({slot_w}px)")
+        # Mode 2: single-row Temp+Wind Level
+        w1_common = text_px("barlow_sub_17.fnt", "19°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "2")
+        if w1_common > slot_w:
+            fail(f"[{tier_label}] Upper-Right Wind1 '19° ↗ 2' ({w1_common}px) > slotW ({slot_w}px)")
+        w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 2) + (sx_for(canvas_w, 4) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
+        if w1_ext > slot_w:
+            fail(f"[{tier_label}] Upper-Right Wind1 extreme '-10° ↗ 12' ({w1_ext}px) > slotW ({slot_w}px)")
+        # Mode 3: two-row Temp+Wind Speed (dart never hidden)
+        w2_top = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "-10") + text_px("barlow_lbl_13.fnt", "°C")
+        if w2_top > slot_w:
+            fail(f"[{tier_label}] Upper-Right Wind2 top '↗ -10°C' ({w2_top}px) > slotW ({slot_w}px)")
+        w2_bot = text_px("barlow_lbl_13.fnt", "120") + text_px("barlow_lbl_13.fnt", "km/h")
+        if w2_bot > slot_w:
+            fail(f"[{tier_label}] Upper-Right Wind2 bot '120km/h' ({w2_bot}px) > slotW ({slot_w}px)")
         spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
-        grd_w = text_px("barlow_24.fnt", "+9.9") + (2 if canvas_w >= 400 else 1) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
-        grd_start = margin_r - sx_for(canvas_w, 2) - grd_w
-        if grd_start - spd_end < sx_for(canvas_w, 4):
-            fail(f"[{tier_label}] Speed '44.4km' vs Grade '+9.9%' gap too tight ({grd_start - spd_end}px)")
+        if slot_l - spd_end < sx_for(canvas_w, 4):
+            fail(f"[{tier_label}] Speed '44.4km' vs Upper-Right slotL gap too tight ({slot_l - spd_end}px)")
+        # Vertical real-ink clearance across dual slots (worst-case W/kg top + %FTP bottom, Wind2 height <= slotH)
+        canvas_h = TIER_CANVAS_H.get(canvas_w, 322)
+        if {"barlow_68.fnt", "barlow_44.fnt", "barlow_36.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_meta):
+            h_pwr = font_meta["barlow_68.fnt"][0]
+            h_spd = font_meta["barlow_44.fnt"][0]
+            h_bio = font_meta["barlow_36.fnt"][0]
+            h_zone, b_zone, yb_zone = font_meta["barlow_zone.fnt"]
+            _, b_sub, _ = font_meta["barlow_sub_17.fnt"]
+            _, b_lbl, yb_lbl = font_meta["barlow_lbl_13.fnt"]
+            margin_y = 10 if canvas_h == 322 else max(1, ((10 * canvas_h) + 161) // 322)
+            body_top = h_zone + sx_for(canvas_w, 3) + sx_for(canvas_w, 2)
+            bot_ink_top = canvas_h - margin_y - b_sub + 1
+            bg = [sx_for(canvas_w, v) for v in (8, 6, 13, 8, 6, 12)]
+            base_tot = bg[0] + h_spd + bg[1] + b_sub + bg[2] + sx_for(canvas_w, 6) + bg[3] + h_pwr + bg[4] + b_sub + bg[5] + 1 + (h_bio - 2) + sx_for(canvas_w, 35)
+            extra_h = max(0, (bot_ink_top - body_top) - base_tot)
+            speed_y = body_top + bg[0] + (extra_h * 12) // 100
+            spd_sub_y = speed_y + h_spd + bg[1] + (extra_h * 4) // 100
+            area_bot = spd_sub_y + b_sub + sx_for(canvas_w, 3)
+            slot_gap = sx_for(canvas_w, 8)
+            slot_h = (area_bot - speed_y - slot_gap) // 2
+            top2 = area_bot - slot_h
+            wind2_h = b_sub + sx_for(canvas_w, 2) + b_lbl
+            if wind2_h > slot_h:
+                fail(f"[{tier_label}] Upper-Right Wind2 height ({wind2_h}px) > slotH ({slot_h}px)")
+            wkg_desc_bot = max((yb_lbl[ord(c)][1] for c in "W/kg" if ord(c) in yb_lbl), default=b_lbl)
+            ftp_ink_top = min((yb_zone[ord(c)][0] for c in "09.5" if ord(c) in yb_zone), default=0)
+            h2 = b_zone + sx_for(canvas_w, 1) + b_lbl
+            top1_ink_bot = speed_y + ((slot_h - h2) // 2) + b_zone + sx_for(canvas_w, 1) + wkg_desc_bot
+            top2_ink_top = top2 + ((slot_h - h2) // 2) + ftp_ink_top
+            if top2_ink_top - top1_ink_bot < sx_for(canvas_w, 5):
+                fail(f"[{tier_label}] Upper-Right worst-case W/kg+%FTP real ink gap ({top2_ink_top - top1_ink_bot}px) < {sx_for(canvas_w, 5)}px")
 
 # 3b. Validate exact launcher icon PNG dimensions across all 5 Edge device icon sizes
 EXPECTED_ICONS = [

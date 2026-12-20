@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与八大领域引擎
-// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、课程自动计圈、功体比、顶栏时间切换、统一 12 项功率副行与 6 项底栏槽位
+// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、课程自动计圈、功体比、%FTP、右上区双槽 8 模式、顶栏时间切换、统一 12 项功率副行与 6 项底栏槽位
 // [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -23,11 +23,15 @@ class TelemetrySession {
     // Speed Sub-Row options (0=LP/AVG, 1=MAX/AVG, 2=Workout Timer/Power)
     public static const SPEED_LEFT_LP = 0; public static const SPEED_LEFT_MAX = 1; public static const SPEED_LEFT_WORKOUT = 2;
 
-    // Grade Sub-Slot options (0=Slope Wedge, 1=Gear Graphic+Num, 2=Temp+Wind Level, 3=Temp+Wind Speed)
-    public static const GRADE_SUB_WEDGE = 0;
-    public static const GRADE_SUB_GEAR = 1;
-    public static const GRADE_SUB_WIND_LEVEL = 2;
-    public static const GRADE_SUB_WIND_SPEED = 3;
+    // Unified 8-option Upper-Right Dual-Slot pool (0..4 preserved for lossless Store upgrade compatibility)
+    public static const RIGHT_SLOT_WEDGE = 0;
+    public static const RIGHT_SLOT_GEAR = 1;
+    public static const RIGHT_SLOT_WIND_LEVEL = 2;
+    public static const RIGHT_SLOT_WIND_SPEED = 3;
+    public static const RIGHT_SLOT_WKG = 4;
+    public static const RIGHT_SLOT_GRADE_NUM = 5;
+    public static const RIGHT_SLOT_PCT_FTP = 6;
+    public static const RIGHT_SLOT_OFF = 7;
 
     // Divider Sparkline options (0=HR Sparkline, 1=Zwift P2 Power Micro-Bars)
     public static const SPARK_HR = 0;
@@ -69,7 +73,8 @@ class TelemetrySession {
     public var speedKmh as Float? = null; public var avgSpeedKmh as Float? = null;
     public var lapAvgSpeedKmh as Float? = null; public var maxSpeedKmh as Float? = null;
     public var topTimeMode as Number = TOP_TIME_LAP_RIDE;
-    public var speedSubLeft as Number = SPEED_LEFT_LP; public var gradeSubSlot as Number = GRADE_SUB_WEDGE;
+    public var speedSubLeft as Number = SPEED_LEFT_LP;
+    public var rightSlotTop as Number = RIGHT_SLOT_GRADE_NUM; public var rightSlotBot as Number = RIGHT_SLOT_WEDGE;
     public var powerVal as Number? = null; public var power30s as Number? = null;
     public var powerZone as Number = 0; public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
@@ -78,7 +83,7 @@ class TelemetrySession {
     public var bottomMid as Number = BOT_ASCENT; public var bottomRight as Number = BOT_ALTITUDE;
     public var npVal as Number? = null; public var npStale as Boolean = false;
     public var avgPowerVal as Number? = null; public var lapAvgPower as Number? = null;
-    public var wkgVal as Float? = null;
+    public var wkgVal as Float? = null; public var pctFtpVal as Number? = null;
     public var wPrimeEnabled as Boolean = false; public var wPrimePct as Number? = null; public var wPrimeLowAlert as Boolean = false;
     public var lrLeftPct as Number? = null; public var lrRightPct as Number? = null;
     public var frontGearIdx as Number? = null; public var frontGearMax as Number? = null;
@@ -290,6 +295,10 @@ class TelemetrySession {
         return (powerSubLeft == mode || powerSubMid == mode || powerSubRight == mode);
     }
 
+    function usesRightSlot(mode as Number) as Boolean {
+        return (rightSlotTop == mode || rightSlotBot == mode);
+    }
+
     // One-time lossless migration for v2.5.0 Store upgrades (preserves legacy 30s sub-slot choice if present)
     function migrateLegacySettingsOnce() as Void {
         var ver = 0;
@@ -324,7 +333,8 @@ class TelemetrySession {
 
         topTimeMode = resolveBoundedProp("topTimeMode", TOP_TIME_LAP_RIDE, TOP_TIME_LAP_RIDE, TOP_TIME_RIDE_ELAPSED);
         speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_WORKOUT);
-        gradeSubSlot = resolveBoundedProp("gradeSubSlot", GRADE_SUB_WEDGE, GRADE_SUB_WEDGE, GRADE_SUB_WIND_SPEED);
+        rightSlotTop = resolveBoundedProp("rightSlotTop", RIGHT_SLOT_GRADE_NUM, RIGHT_SLOT_WEDGE, RIGHT_SLOT_OFF);
+        rightSlotBot = resolveBoundedProp("gradeSubSlot", RIGHT_SLOT_WEDGE, RIGHT_SLOT_WEDGE, RIGHT_SLOT_OFF);
         powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_WKG);
         powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_WKG);
         powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_WKG);
@@ -601,7 +611,7 @@ class TelemetrySession {
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
         pollPowerBalance(info.currentPower, nowMs);
-        var usesWeather = (gradeSubSlot == GRADE_SUB_WIND_LEVEL || gradeSubSlot == GRADE_SUB_WIND_SPEED);
+        var usesWeather = usesRightSlot(RIGHT_SLOT_WIND_LEVEL) || usesRightSlot(RIGHT_SLOT_WIND_SPEED);
         environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, usesWeather);
         var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
         trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
@@ -747,6 +757,7 @@ class TelemetrySession {
         intensityFactor = EnvironmentEngine.computeIntensityFactor(powerEngine.normalizedPowerExact, activeFtp);
         tssVal = EnvironmentEngine.computeTss(powerEngine.normalizedPowerExact, activeFtp, powerEngine.tssActiveSec);
         wkgVal = EnvironmentEngine.computeWattsPerKg(powerVal, activeWeightKg);
+        pctFtpVal = EnvironmentEngine.computePctFtp(powerVal, activeFtp);
         gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
         weatherTempC = environmentEngine.tempC; windArrowDeg = environmentEngine.windArrowDeg;
         windSpeedMps = environmentEngine.windSpeedMps; windBeaufort = environmentEngine.windBeaufort;

@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、EnvironmentEngine、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
-// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔、严格单调平滑电变档位图与无框飞镖风向箭头）
-// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView、TelemetryBands 与 BottomBarRenderer 调用
+// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔与无框飞镖风向箭头）
+// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView、UpperRightRenderer、TelemetryBands 与 BottomBarRenderer 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -368,102 +368,6 @@ module VectorIcons {
             var nullThick = (baseThick > 2) ? (baseThick - 1) : 2;
             dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(wedgeL, wedgeBaseY - nullThick, wedgeR - wedgeL, nullThick);
-        }
-    }
-
-    // Computes smoothly tapered rear cassette cog bar height using rounded linear interpolation
-    // Guarantees strictly monotonic bar-by-bar taper across 7..13-speed cassettes when (baseMaxH - baseMinH) >= (rMax - 1).
-    function computeCassetteBarHeight(r as Number, rMax as Number, baseMaxH as Number, baseMinH as Number) as Number {
-        if (rMax <= 1) {
-            return baseMaxH;
-        }
-        var span = rMax - 1;
-        var drop = Math.round(((r - 1) * (baseMaxH - baseMinH)).toFloat() / span.toFloat()).toNumber();
-        var h = baseMaxH - drop;
-        return (h < baseMinH) ? baseMinH : h;
-    }
-
-    // Draws graphic electronic shifting silhouette: left 1..3 chainring bars + right 7..13 smoothly tapered cassette bars.
-    // Active chainring & cog pop taller (+sx(3)) in vivid MIP Blue/Sky Blue; disconnected renders muted silhouette.
-    function drawGearGraphic(
-        dc as Graphics.Dc,
-        frontIdx as Number?,
-        frontMax as Number?,
-        rearIdx as Number?,
-        rearMax as Number?,
-        boxL as Number,
-        boxR as Number,
-        baseY as Number,
-        maxH as Number,
-        trackCol as Number,
-        isNight as Boolean,
-        rm as RenderMetrics
-    ) as Void {
-        if ((boxR - boxL) < 20) { return; }
-
-        // 1x drivetrain detection (SRAM AXS XPLR/Eagle, Campagnolo Ekar): no front derailleur -> single active chainring
-        var isSingle1x = (rearIdx != null && frontIdx == null && (frontMax == null || (frontMax as Number) <= 1));
-        var fMax = isSingle1x
-            ? 1
-            : ((frontMax != null && (frontMax as Number) >= 1 && (frontMax as Number) <= 3) ? (frontMax as Number) : 2);
-        var rMax = (rearMax != null && (rearMax as Number) >= 7 && (rearMax as Number) <= 13)
-            ? (rearMax as Number)
-            : 12;
-
-        var hiPop = rm.sx(3);
-        var baseMaxH = ((maxH < rm.sx(18)) ? maxH : rm.sx(18)) - hiPop;
-        var baseMinH = rm.sx(3);
-        if (baseMaxH < baseMinH + 2) {
-            baseMinH = (baseMaxH > 3) ? (baseMaxH - 2) : 1;
-        }
-
-        var fTotalW = (fMax * rm.sx(5)) + ((fMax - 1) * rm.sx(2));
-        var rAvail = (boxR - boxL) - fTotalW - rm.sx(4);
-        if (rAvail < rMax) { return; }
-
-        var rGap = (rAvail >= 76) ? 2 : 1;
-        var rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
-        if (rBarW < 1) {
-            rGap = 1;
-            rBarW = (rAvail - ((rMax - 1) * rGap)) / rMax;
-            if (rBarW < 1) { rBarW = 1; }
-        }
-        if (rBarW > rm.sx(4)) { rBarW = rm.sx(4); }
-
-        var startX = boxR - (fTotalW + rm.sx(4) + (rMax * rBarW) + ((rMax - 1) * rGap));
-        if (startX < boxL) { startX = boxL; }
-
-        var activeCol = isNight ? LayoutMetrics.NIGHT_GEAR_ACTIVE : LayoutMetrics.DAY_GEAR_ACTIVE;
-        var cx = startX;
-
-        // Left: front chainrings (inner/small ~67% height -> outer/big 100% height; 1x single ring stays active)
-        for (var f = 1; f <= fMax; f += 1) {
-            var fh = (fMax == 1)
-                ? baseMaxH
-                : (baseMinH + Math.round(((baseMaxH - baseMinH) * (58 + ((f - 1) * 42) / (fMax - 1))).toFloat() / 100.0).toNumber());
-            if (isSingle1x || (frontIdx != null && (frontIdx as Number) == f)) {
-                fh += hiPop;
-                dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
-            } else {
-                dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
-            }
-            dc.fillRectangle(cx, baseY - fh, rm.sx(5), fh);
-            cx += rm.sx(5) + rm.sx(2);
-        }
-
-        cx = startX + fTotalW + rm.sx(4);
-
-        // Right: rear cassette strictly tapered bar-by-bar from largest cog (1, left) down to smallest cog (rMax, right)
-        for (var r = 1; r <= rMax; r += 1) {
-            var rh = computeCassetteBarHeight(r, rMax, baseMaxH, baseMinH);
-            if (rearIdx != null && (rearIdx as Number) == r) {
-                rh += hiPop;
-                dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
-            } else {
-                dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
-            }
-            dc.fillRectangle(cx, baseY - rh, rBarW, rh);
-            cx += rBarW + rGap;
         }
     }
 }

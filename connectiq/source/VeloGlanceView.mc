@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、RenderMetrics、TelemetryBands、PowerDeckRenderer、SparklineRenderer、BottomBarRenderer、VectorIcons 与 LayoutMetrics
+// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、RenderMetrics、TelemetryBands、UpperRightRenderer、WorkoutRenderer、PowerDeckRenderer、SparklineRenderer、BottomBarRenderer、VectorIcons 与 LayoutMetrics
 // [OUTPUT]: 导出 VeloGlanceView 类（WatchUi.DataField 视图壳），面向 Edge 540/840/1040/550/850/1050/1060 扁平调度带级渲染
 // [POS]: connectiq/source 的 DataField 顶层视图壳，由 VeloGlanceApp 实例化并驱动
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -77,13 +77,14 @@ class VeloGlanceView extends WatchUi.DataField {
         }
 
         var isNight = (getBackgroundColor() == Graphics.COLOR_BLACK);
+        var bg = isNight ? LayoutMetrics.NIGHT_BG : LayoutMetrics.DAY_BG;
         var fg = isNight ? LayoutMetrics.NIGHT_FG : LayoutMetrics.DAY_FG;
         var muted = isNight ? LayoutMetrics.NIGHT_MUTED : LayoutMetrics.DAY_MUTED;
         var divCol = isNight ? LayoutMetrics.NIGHT_DIVIDER : LayoutMetrics.DAY_DIVIDER;
         var track = isNight ? LayoutMetrics.NIGHT_TRACK : LayoutMetrics.DAY_TRACK;
         var zoneColors = isNight ? LayoutMetrics.NIGHT_ZONE_COLORS : LayoutMetrics.DAY_ZONE_COLORS;
 
-        dc.setColor(fg, isNight ? LayoutMetrics.NIGHT_BG : LayoutMetrics.DAY_BG);
+        dc.setColor(fg, bg);
         dc.clear();
 
         if (_rm.isCompact) {
@@ -104,16 +105,8 @@ class VeloGlanceView extends WatchUi.DataField {
         } else {
             TelemetryBands.drawSpeedSubRow(dc, _session, _rm, fg, muted, divCol);
         }
-        TelemetryBands.drawGrade(dc, _session, _rm, fg, muted);
-        if (_session.gradeSubSlot == TelemetrySession.GRADE_SUB_GEAR) {
-            TelemetryBands.drawGradeGear(dc, _session, _rm, fg, muted, track, isNight);
-        } else if (_session.gradeSubSlot == TelemetrySession.GRADE_SUB_WIND_LEVEL) {
-            TelemetryBands.drawGradeWindLevel(dc, _session, _rm, fg, muted, track, isNight);
-        } else if (_session.gradeSubSlot == TelemetrySession.GRADE_SUB_WIND_SPEED) {
-            TelemetryBands.drawGradeWindSpeed(dc, _session, _rm, fg, muted, track, isNight);
-        } else {
-            TelemetryBands.drawGradeWedge(dc, _session, _rm, track, isNight);
-        }
+        UpperRightRenderer.drawSlot(dc, _session.rightSlotTop, true, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
+        UpperRightRenderer.drawSlot(dc, _session.rightSlotBot, false, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
         PowerDeckRenderer.drawFullZoneBar(dc, _session, _rm, track, zoneColors, isNight);
         PowerDeckRenderer.drawHero(dc, _session, _rm, fg, muted, track, zoneColors, isNight);
         PowerDeckRenderer.drawSubRow(dc, _session, _rm, fg, muted, divCol);

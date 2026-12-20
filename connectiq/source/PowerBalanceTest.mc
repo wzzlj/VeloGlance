@@ -87,7 +87,8 @@ module PowerBalanceTest {
         var origTop = TelemetrySession.resolveBoundedProp("topTimeMode", 0, 0, 1);
         var origWin = TelemetrySession.resolvePowerWindowProp();
         var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 2);
-        var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 3);
+        var origRTop = TelemetrySession.resolveBoundedProp("rightSlotTop", 5, 0, 7);
+        var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 7);
         var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 11);
         var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 11);
         var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 11);
@@ -136,29 +137,35 @@ module PowerBalanceTest {
             }
         }
 
-        // 3. Speed Left (0..1), Grade Sub (0..3), Sparkline (0..1), Bottom Mid/Right (0..5) + invalid fallbacks
+        // 3. Speed Left (0..2), Upper-Right Dual (0..7), Sparkline (0..1), Bottom Mid/Right (0..5) + invalid fallbacks
         if (ok) {
             Properties.setValue("speedSubLeft", TelemetrySession.SPEED_LEFT_MAX);
-            Properties.setValue("gradeSubSlot", TelemetrySession.GRADE_SUB_WIND_SPEED);
+            Properties.setValue("rightSlotTop", TelemetrySession.RIGHT_SLOT_PCT_FTP);
+            Properties.setValue("gradeSubSlot", TelemetrySession.RIGHT_SLOT_WKG);
             Properties.setValue("sparklineMode", TelemetrySession.SPARK_POWER);
             Properties.setValue("bottomMid", TelemetrySession.BOT_VAM);
             Properties.setValue("bottomRight", TelemetrySession.BOT_DEST);
             s.reloadSettings();
             if (s.speedSubLeft != TelemetrySession.SPEED_LEFT_MAX ||
-                s.gradeSubSlot != TelemetrySession.GRADE_SUB_WIND_SPEED ||
+                s.rightSlotTop != TelemetrySession.RIGHT_SLOT_PCT_FTP ||
+                s.rightSlotBot != TelemetrySession.RIGHT_SLOT_WKG ||
                 s.sparklineMode != TelemetrySession.SPARK_POWER ||
                 s.bottomMid != TelemetrySession.BOT_VAM ||
                 s.bottomRight != TelemetrySession.BOT_DEST) {
                 ok = false;
-                err = "Expected Speed/Grade/Sparkline/Bottom slots to load cleanly";
+                err = "Expected Speed/RightDual/Sparkline/Bottom slots to load cleanly";
             }
         }
         if (ok) {
+            Properties.setValue("rightSlotTop", 99);
+            Properties.setValue("gradeSubSlot", 99);
             Properties.setValue("powerSubRight", 99);
             Properties.setValue("sparklineMode", 99);
             Properties.setValue("bottomRight", 99);
             s.reloadSettings();
-            if (s.powerSubRight != TelemetrySession.PSUB_WPRIME ||
+            if (s.rightSlotTop != TelemetrySession.RIGHT_SLOT_GRADE_NUM ||
+                s.rightSlotBot != TelemetrySession.RIGHT_SLOT_WEDGE ||
+                s.powerSubRight != TelemetrySession.PSUB_WPRIME ||
                 s.sparklineMode != TelemetrySession.SPARK_HR ||
                 s.bottomRight != TelemetrySession.BOT_ALTITUDE) {
                 ok = false;
@@ -213,10 +220,18 @@ module PowerBalanceTest {
                 VeloGlanceSettingsMenu.formatSpeedLeftLabel(2).length() == 0 ||
                 VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_MAX, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_WORKOUT ||
                 VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_WORKOUT, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_LP ||
-                VeloGlanceSettingsMenu.formatGradeSubSlotLabel(0).length() == 0 ||
-                VeloGlanceSettingsMenu.formatGradeSubSlotLabel(1).length() == 0 ||
-                VeloGlanceSettingsMenu.formatGradeSubSlotLabel(2).length() == 0 ||
-                VeloGlanceSettingsMenu.formatGradeSubSlotLabel(3).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(5).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(0).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(1).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(4).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(6).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(2).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(3).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightSlotLabel(7).length() == 0 ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_GRADE_NUM, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_WEDGE ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_WKG, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_PCT_FTP ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_WIND_SPEED, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_OFF ||
+                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_OFF, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_GRADE_NUM ||
                 VeloGlanceSettingsMenu.formatSparklineLabel(0).length() == 0 ||
                 VeloGlanceSettingsMenu.formatSparklineLabel(1).length() == 0) {
                 ok = false;
@@ -227,6 +242,7 @@ module PowerBalanceTest {
         Properties.setValue("topTimeMode", origTop);
         Properties.setValue("powerWindow", origWin);
         Properties.setValue("speedSubLeft", origSpdL);
+        Properties.setValue("rightSlotTop", origRTop);
         Properties.setValue("gradeSubSlot", origGrade);
         Properties.setValue("powerSubLeft", origPL);
         Properties.setValue("powerSubMid", origPM);
@@ -424,32 +440,8 @@ module PowerBalanceTest {
     }
 
     (:test)
-    function testCassetteStrictMonotonicTaperAndWindBeaufortCalm(logger as Test.Logger) as Boolean {
-        // 1. Rear cassette bars MUST strictly taper bar-by-bar (no repeated flat steps) for 7..13-speed across all 4 tiers
-        var tierHeights = [
-            [15, 3], // Tier S (246w)
-            [17, 3], // Tier M (282w)
-            [26, 5], // Tier L (420w)
-            [29, 6]  // Tier XL (480w)
-        ];
-        for (var t = 0; t < tierHeights.size(); t += 1) {
-            var cfg = tierHeights[t] as Array<Number>;
-            var maxH = cfg[0];
-            var minH = cfg[1];
-            for (var rMax = 7; rMax <= 13; rMax += 1) {
-                var prevH = maxH + 1;
-                for (var r = 1; r <= rMax; r += 1) {
-                    var h = VectorIcons.computeCassetteBarHeight(r, rMax, maxH, minH);
-                    if (h >= prevH || h < minH || h > maxH) {
-                        logger.error("Cassette taper plateau/out-of-range at rMax=" + rMax + " r=" + r + " prev=" + prevH + " h=" + h);
-                        return false;
-                    }
-                    prevH = h;
-                }
-            }
-        }
-
-        // 2. WMO Beaufort scale boundaries (0..12) + Metric/Statute wind speed conversion
+    function testWindBeaufortAndCalmGuard(logger as Test.Logger) as Boolean {
+        // 1. WMO Beaufort scale boundaries (0..12) + Metric/Statute wind speed conversion
         if (EnvironmentEngine.toBeaufortScale(0.0) != 0 ||
             EnvironmentEngine.toBeaufortScale(0.29) != 0 ||
             EnvironmentEngine.toBeaufortScale(0.3) != 1 ||
@@ -480,7 +472,7 @@ module PowerBalanceTest {
             return false;
         }
 
-        logger.debug("Strict monotonic cassette taper, Beaufort scale & calm-wind guard passed");
+        logger.debug("Beaufort scale & calm-wind guard passed");
         return true;
     }
 
