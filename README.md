@@ -60,7 +60,7 @@
 ## 目录结构 / Repository Structure
 
 ```text
-veloglance-540/
+VeloGlance/
 ├── CLAUDE.md                        # GEB L1 仓库全景地图
 ├── .github/workflows/
 │   └── static-checks.yml            # CI 静态、4 档资源与结构门禁流水线
