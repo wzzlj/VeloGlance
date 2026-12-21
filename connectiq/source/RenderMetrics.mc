@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.System、Toybox.WatchUi、Rez.Fonts 与 LayoutMetrics 基准网格常量
-// [OUTPUT]: 导出 RenderMetrics 类，管理 9 套 7.5° 斜体 BMFont、4 档 Edge 分辨率自适应锚点（246x322 逐像素恒等）、公/英制单位缓存与斜体悬伸补偿
-// [POS]: connectiq/source 的字体、单位与响应式几何缓存层，由 VeloGlanceView 持有并传入 VectorIcons、PowerDeckRenderer、SparklineRenderer、BottomBarRenderer 与 TelemetryBands
+// [OUTPUT]: 导出 RenderMetrics 类，管理 10 套 7.5° 斜体 BMFont（含 0.80x 缩窄 FontWorkout）、4 档 Edge 分辨率自适应锚点与动态速度右缘、公/英制单位缓存与斜体悬伸补偿
+// [POS]: connectiq/source 的字体、单位与响应式几何缓存层，由 VeloGlanceView 持有并传入 VectorIcons、PowerDeckRenderer、SparklineRenderer、MetricSlot 与 TelemetryBands
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -12,7 +12,7 @@ class RenderMetrics {
     // Static lookup table — zero per-frame String formatting for zone pills
     static const POWER_ZONE_LABELS = ["--", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7"];
 
-    // 9 custom 7.5-deg motorsport Bold-Italic Barlow BMFonts (100% identical across WW & APAC)
+    // 10 custom 7.5-deg motorsport Bold-Italic Barlow BMFonts (incl. 0.80x condensed FontWorkout)
     public var fPower as Graphics.FontType = Graphics.FONT_NUMBER_THAI_HOT;
     public var fPower4 as Graphics.FontType = Graphics.FONT_NUMBER_HOT;
     public var fSpeed as Graphics.FontType = Graphics.FONT_NUMBER_HOT;
@@ -20,6 +20,7 @@ class RenderMetrics {
     public var fGrade as Graphics.FontType = Graphics.FONT_NUMBER_MILD;
     public var fZoneBadge as Graphics.FontType = Graphics.FONT_MEDIUM;
     public var fSubVal as Graphics.FontType = Graphics.FONT_SMALL;
+    public var fWorkout as Graphics.FontType = Graphics.FONT_SMALL;
     public var fLbl as Graphics.FontType = Graphics.FONT_XTINY;
     public var fMicro8 as Graphics.FontType = Graphics.FONT_XTINY;
 
@@ -71,10 +72,12 @@ class RenderMetrics {
     public var hSpeed as Number = 46;
     public var hBio as Number = 33;
     public var hGrade as Number = 27;
+    public var bGrade as Number = 25;     // barlow_24.fnt: lineHeight=27, base=25
     public var hZoneBadge as Number = 20;
     public var bZoneBadge as Number = 19; // barlow_zone.fnt: lineHeight=20, base=19
     public var hSubVal as Number = 20;
     public var bSubVal as Number = 15;    // barlow_sub_17.fnt: lineHeight=20, base=15
+    public var hWorkout as Number = 16;
     public var hLbl as Number = 16;
     public var bLbl as Number = 12;       // barlow_lbl_13.fnt: lineHeight=16, base=12
     public var hMicro8 as Number = 10;
@@ -83,27 +86,19 @@ class RenderMetrics {
     // Cached static label & punctuation pixel widths (zero per-frame measurement churn)
     public var wPower3Anchor as Number = 156;
     public var wZoneBadgeMax as Number = 30;
-    public var wLpMicro as Number = 17;
-    public var wAvgMicro as Number = 27;
-    public var wNpMicro as Number = 19;
-    public var wApMicro as Number = 18;
-    public var w30sMicro as Number = 23;
-    public var wWPrimeMicro as Number = 17;
-    public var wGearMicro as Number = 9;
-    public var wIfMicro as Number = 13;
-    public var wTssMicro as Number = 24;
-    public var wMaxMicro as Number = 29;
-    public var wKcalMicro as Number = 26;
-    public var wWkgMicro as Number = 31;
+    public var wPerHourLbl as Number = 15;
     public var wSlashMicro as Number = 7;
+    public var wSlashWo as Number = 6;
+    public var wGtWo as Number = 6;
+    public var wWattWo as Number = 11;
     public var wGtMicro as Number = 7;
     public var wSlashSub as Number = 8;
     public var wSlashBio as Number = 15;
-    public var wPctLbl as Number = 10;
     public var wWattLbl as Number = 12;
+    public var wSpeed4Max as Number = 116;
+    public var speedRightX as Number = 150;
+    public var speedSubMaxW as Number = 138;
     public var wDistUnit as Number = 19;
-    public var wElevUnit as Number = 12;
-    public var wVamUnit as Number = 26;
     public var wTempUnit as Number = 15;
     public var wSpdCompactUnit as Number = 27;
 
@@ -151,6 +146,7 @@ class RenderMetrics {
         fGrade     = WatchUi.loadResource(Rez.Fonts.FontGrade24) as WatchUi.FontResource;
         fZoneBadge = WatchUi.loadResource(Rez.Fonts.FontZoneBadge) as WatchUi.FontResource;
         fSubVal    = WatchUi.loadResource(Rez.Fonts.FontSub17) as WatchUi.FontResource;
+        fWorkout   = WatchUi.loadResource(Rez.Fonts.FontWorkout) as WatchUi.FontResource;
         fLbl       = WatchUi.loadResource(Rez.Fonts.FontLbl13) as WatchUi.FontResource;
         fMicro8    = WatchUi.loadResource(Rez.Fonts.FontMicro8) as WatchUi.FontResource;
     }
@@ -186,12 +182,22 @@ class RenderMetrics {
     function syncUnitWidths(dc as Graphics.Dc) as Void {
         if (!unitsMeasured) {
             wDistUnit = dc.getTextWidthInPixels(distUnitStr, fLbl);
-            wElevUnit = dc.getTextWidthInPixels(elevUnitStr, fLbl);
-            wVamUnit = dc.getTextWidthInPixels(vamUnitStr, fLbl);
             wTempUnit = dc.getTextWidthInPixels(tempUnitStr, fLbl);
             wSpdCompactUnit = dc.getTextWidthInPixels(spdCompactUnitStr, fLbl);
+            updateSpeedRightAnchor();
             unitsMeasured = true;
         }
+    }
+
+    private function updateSpeedRightAnchor() as Void {
+        var unitW = (wDistUnit > wPerHourLbl) ? wDistUnit : wPerHourLbl;
+        speedRightX = marginX + wSpeed4Max + italicOverhang(hSpeed) + sx(3) + unitW;
+        speedSubMaxW = speedRightX - marginX;
+    }
+
+    private function fontBase(f as Graphics.FontType, h as Number) as Number {
+        var d = Graphics.getFontDescent(f);
+        return h - ((d > 0) ? d : 0);
     }
 
     function cacheMetrics(dc as Graphics.Dc) as Void {
@@ -207,44 +213,31 @@ class RenderMetrics {
         hGrade     = dc.getFontHeight(fGrade);
         hZoneBadge = dc.getFontHeight(fZoneBadge);
         hSubVal    = dc.getFontHeight(fSubVal);
+        hWorkout   = dc.getFontHeight(fWorkout);
         hLbl       = dc.getFontHeight(fLbl);
         hMicro8    = dc.getFontHeight(fMicro8);
 
-        var dZone = Graphics.getFontDescent(fZoneBadge);
-        if (dZone < 0) { dZone = 0; }
-        bZoneBadge = hZoneBadge - dZone;
-        var dSub = Graphics.getFontDescent(fSubVal);
-        if (dSub < 0) { dSub = 0; }
-        bSubVal = hSubVal - dSub;
-        var dLbl = Graphics.getFontDescent(fLbl);
-        if (dLbl < 0) { dLbl = 0; }
-        bLbl = hLbl - dLbl;
-        var dMicro = Graphics.getFontDescent(fMicro8);
-        if (dMicro < 0) { dMicro = 0; }
-        bMicro8 = hMicro8 - dMicro;
+        bGrade     = fontBase(fGrade, hGrade);
+        bZoneBadge = fontBase(fZoneBadge, hZoneBadge);
+        bSubVal    = fontBase(fSubVal, hSubVal);
+        bLbl       = fontBase(fLbl, hLbl);
+        bMicro8    = fontBase(fMicro8, hMicro8);
 
         wPower3Anchor = dc.getTextWidthInPixels("888", fPower);
         wZoneBadgeMax = dc.getTextWidthInPixels("Z4", fZoneBadge);
-        wLpMicro      = dc.getTextWidthInPixels("LP", fLbl);
-        wAvgMicro     = dc.getTextWidthInPixels("AVG", fLbl);
-        wNpMicro      = dc.getTextWidthInPixels("NP", fLbl);
-        wApMicro      = dc.getTextWidthInPixels("AP", fLbl);
-        w30sMicro     = dc.getTextWidthInPixels("30s", fLbl);
-        wWPrimeMicro  = dc.getTextWidthInPixels("W'", fLbl);
-        wGearMicro    = dc.getTextWidthInPixels("G", fLbl);
-        wIfMicro      = dc.getTextWidthInPixels("IF", fLbl);
-        wTssMicro     = dc.getTextWidthInPixels("TSS", fLbl);
-        wMaxMicro     = dc.getTextWidthInPixels("MAX", fLbl);
-        wKcalMicro    = dc.getTextWidthInPixels("kcal", fLbl);
-        wWkgMicro     = dc.getTextWidthInPixels("W/kg", fLbl);
+        wPerHourLbl   = dc.getTextWidthInPixels("/h", fLbl);
         wSlashMicro   = dc.getTextWidthInPixels("/", fLbl);
+        wSlashWo      = dc.getTextWidthInPixels("/", fWorkout);
+        wGtWo         = dc.getTextWidthInPixels(">", fWorkout);
+        wWattWo       = dc.getTextWidthInPixels("W", fWorkout);
         wGtMicro      = dc.getTextWidthInPixels(">", fLbl);
         wSlashSub     = dc.getTextWidthInPixels("/", fSubVal);
         wSlashBio     = dc.getTextWidthInPixels("/", fBio);
-        wPctLbl       = dc.getTextWidthInPixels("%", fLbl);
         wWattLbl      = dc.getTextWidthInPixels("W", fLbl);
+        wSpeed4Max    = dc.getTextWidthInPixels("88.8", fSpeed);
         syncUnitWidths(dc);
         applyCanvasLayout(canvasW, canvasH);
+        updateSpeedRightAnchor();
         metricsCached = true;
     }
 

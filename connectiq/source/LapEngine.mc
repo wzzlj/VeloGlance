@@ -128,6 +128,7 @@ class LapEngine {
         ] as Array<Object?>;
     }
 
+    (:extendedCode)
     function restoreState(
         startTimerMs as Number?,
         startDistM as Float?,

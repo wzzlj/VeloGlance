@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、RenderMetrics、TelemetryBands、UpperRightRenderer、WorkoutRenderer、PowerDeckRenderer、SparklineRenderer、BottomBarRenderer、VectorIcons 与 LayoutMetrics
-// [OUTPUT]: 导出 VeloGlanceView 类（WatchUi.DataField 视图壳），面向 Edge 540/840/1040/550/850/1050/1060 扁平调度带级渲染
+// [INPUT]: 依赖 Toybox.Activity/Graphics/Lang/WatchUi、TelemetrySession、MetricSlot、RenderMetrics、TelemetryBands、UpperRightRenderer、UpperRightHeroRenderer、WorkoutRenderer、PowerDeckRenderer、SparklineRenderer、VectorIcons 与 LayoutMetrics
+// [OUTPUT]: 导出 VeloGlanceView 类（WatchUi.DataField 视图壳），面向 Edge 540/840/1040/550/850/1050/1060 扁平调度带级渲染（含右上 1/2/3 栏与速度-右上灰竖线）
 // [POS]: connectiq/source 的 DataField 顶层视图壳，由 VeloGlanceApp 实例化并驱动
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -29,6 +29,14 @@ class VeloGlanceView extends WatchUi.DataField {
     function reloadSettings() as Void {
         _session.reloadSettings();
         _rm.refreshDeviceSettings(true);
+    }
+
+    function setSettingsActive(active as Boolean) as Void {
+        _session.settingsActive = active;
+    }
+
+    function onShow() as Void {
+        _session.settingsActive = false;
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -105,13 +113,22 @@ class VeloGlanceView extends WatchUi.DataField {
         } else {
             TelemetryBands.drawSpeedSubRow(dc, _session, _rm, fg, muted, divCol);
         }
-        UpperRightRenderer.drawSlot(dc, _session.rightSlotTop, true, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
-        UpperRightRenderer.drawSlot(dc, _session.rightSlotBot, false, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
+        UpperRightRenderer.drawDivider(dc, _rm, divCol);
+        if (_session.rightLayout == MetricSlot.RIGHT_LAYOUT_1) {
+            UpperRightHeroRenderer.drawHeroSlot(dc, _session.rightSlot1, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
+        } else if (_session.rightLayout == MetricSlot.RIGHT_LAYOUT_2) {
+            UpperRightRenderer.drawDualSlot(dc, _session.rightSlot1, true, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
+            UpperRightRenderer.drawDualSlot(dc, _session.rightSlot2, false, _session, _rm, fg, muted, divCol, track, bg, zoneColors, isNight);
+        } else {
+            UpperRightRenderer.drawTripleSlot(dc, _session.rightSlot1, 0, _session, _rm, fg, muted, divCol, track, zoneColors, isNight);
+            UpperRightRenderer.drawTripleSlot(dc, _session.rightSlot2, 1, _session, _rm, fg, muted, divCol, track, zoneColors, isNight);
+            UpperRightRenderer.drawTripleSlot(dc, _session.rightSlot3, 2, _session, _rm, fg, muted, divCol, track, zoneColors, isNight);
+        }
         PowerDeckRenderer.drawFullZoneBar(dc, _session, _rm, track, zoneColors, isNight);
         PowerDeckRenderer.drawHero(dc, _session, _rm, fg, muted, track, zoneColors, isNight);
-        PowerDeckRenderer.drawSubRow(dc, _session, _rm, fg, muted, divCol);
+        MetricSlot.drawPipedRow(dc, false, _session, _rm, fg, muted, divCol, track, zoneColors, isNight);
         SparklineRenderer.draw(dc, _session, _rm, track, zoneColors, isNight);
         TelemetryBands.drawHrAndCadence(dc, _session, _rm, fg, muted, divCol, isNight);
-        BottomBarRenderer.draw(dc, _session, _rm, fg, muted, divCol);
+        MetricSlot.drawPipedRow(dc, true, _session, _rm, fg, muted, divCol, track, zoneColors, isNight);
     }
 }

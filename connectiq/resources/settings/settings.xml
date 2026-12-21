@@ -6,16 +6,49 @@
         <property id="topTimeMode" type="number">0</property>
         <property id="powerWindow" type="number">3</property>
         <property id="speedSubLeft" type="number">0</property>
-        <property id="rightSlotTop" type="number">5</property>
-        <property id="gradeSubSlot" type="number">0</property>
+        <property id="rightLayout" type="number">1</property>
+        <property id="rightSlot1" type="number">13</property>
+        <property id="rightSlot2" type="number">6</property>
+        <property id="rightSlot3" type="number">20</property>
+        <property id="powerSubCount" type="number">3</property>
         <property id="powerSubLeft" type="number">0</property>
         <property id="powerSubMid" type="number">1</property>
         <property id="powerSubRight" type="number">2</property>
         <property id="sparklineMode" type="number">0</property>
-        <property id="bottomMid" type="number">0</property>
-        <property id="bottomRight" type="number">1</property>
+        <property id="bottomSlotCount" type="number">3</property>
+        <property id="bottomSlotLeft" type="number">22</property>
+        <property id="bottomSlotMid" type="number">14</property>
+        <property id="bottomSlotRight" type="number">15</property>
         <property id="criticalPower" type="number">0</property>
         <property id="wPrimeJoules" type="number">20000</property>
+        <property id="quickMetricsOnly" type="boolean">false</property>
+        <property id="qm0" type="boolean">true</property>
+        <property id="qm10" type="boolean">true</property>
+        <property id="qm1" type="boolean">true</property>
+        <property id="qm3" type="boolean">false</property>
+        <property id="qm4" type="boolean">false</property>
+        <property id="qm11" type="boolean">false</property>
+        <property id="qm12" type="boolean">false</property>
+        <property id="qm2" type="boolean">true</property>
+        <property id="qm5" type="boolean">false</property>
+        <property id="qm7" type="boolean">false</property>
+        <property id="qm8" type="boolean">false</property>
+        <property id="qm9" type="boolean">false</property>
+        <property id="qm22" type="boolean">true</property>
+        <property id="qm19" type="boolean">false</property>
+        <property id="qm13" type="boolean">true</property>
+        <property id="qm14" type="boolean">true</property>
+        <property id="qm15" type="boolean">true</property>
+        <property id="qm16" type="boolean">false</property>
+        <property id="qm18" type="boolean">false</property>
+        <property id="qm20" type="boolean">true</property>
+        <property id="qm21" type="boolean">false</property>
+        <property id="qm6" type="boolean">true</property>
+        <!-- Legacy properties kept read-only for lossless v2.8.1 -> v2.8.3 upgrades -->
+        <property id="rightSlotTop" type="number">5</property>
+        <property id="gradeSubSlot" type="number">0</property>
+        <property id="bottomMid" type="number">0</property>
+        <property id="bottomRight" type="number">1</property>
         <property id="powerSubSlot" type="number">-1</property>
         <property id="settingsVersion" type="number">0</property>
     </properties>
@@ -51,76 +84,178 @@
                 <listEntry value="2">@Strings.SpeedSubWorkout</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.rightSlotTop" title="@Strings.RightSlotTopTitle">
+        <setting propertyKey="@Properties.quickMetricsOnly" title="@Strings.QuickMetricsOnlyTitle">
+            <settingConfig type="boolean"/>
+        </setting>
+        <setting propertyKey="@Properties.rightLayout" title="@Strings.RightLayoutTitle">
             <settingConfig type="list">
-                <listEntry value="5">@Strings.RightSlotGradeNum</listEntry>
-                <listEntry value="0">@Strings.RightSlotWedge</listEntry>
-                <listEntry value="1">@Strings.RightSlotGear</listEntry>
-                <listEntry value="4">@Strings.RightSlotWkg</listEntry>
-                <listEntry value="6">@Strings.RightSlotPctFtp</listEntry>
-                <listEntry value="2">@Strings.RightSlotWindLevel</listEntry>
-                <listEntry value="3">@Strings.RightSlotWindSpeed</listEntry>
-                <listEntry value="7">@Strings.RightSlotOff</listEntry>
+                <listEntry value="1">@Strings.Layout1</listEntry>
+                <listEntry value="2">@Strings.Layout2</listEntry>
+                <listEntry value="3">@Strings.Layout3</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.gradeSubSlot" title="@Strings.RightSlotBotTitle">
+        <setting propertyKey="@Properties.rightSlot1" title="@Strings.RightSlot1Title">
             <settingConfig type="list">
-                <listEntry value="5">@Strings.RightSlotGradeNum</listEntry>
-                <listEntry value="0">@Strings.RightSlotWedge</listEntry>
-                <listEntry value="1">@Strings.RightSlotGear</listEntry>
-                <listEntry value="4">@Strings.RightSlotWkg</listEntry>
-                <listEntry value="6">@Strings.RightSlotPctFtp</listEntry>
-                <listEntry value="2">@Strings.RightSlotWindLevel</listEntry>
-                <listEntry value="3">@Strings.RightSlotWindSpeed</listEntry>
-                <listEntry value="7">@Strings.RightSlotOff</listEntry>
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.rightSlot2" title="@Strings.RightSlot2Title">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.rightSlot3" title="@Strings.RightSlot3Title">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.powerSubCount" title="@Strings.PowerSubCountTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.CountOff</listEntry>
+                <listEntry value="1">@Strings.Count1</listEntry>
+                <listEntry value="2">@Strings.Count2</listEntry>
+                <listEntry value="3">@Strings.Count3</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerSubLeft" title="@Strings.PowerSubLeftTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.PSubNp</listEntry>
-                <listEntry value="10">@Strings.PSubAp</listEntry>
-                <listEntry value="1">@Strings.PSubLp</listEntry>
-                <listEntry value="11">@Strings.PSubWkg</listEntry>
-                <listEntry value="2">@Strings.PSubWPrime</listEntry>
-                <listEntry value="3">@Strings.PSub30s</listEntry>
-                <listEntry value="4">@Strings.PSubMax</listEntry>
-                <listEntry value="5">@Strings.PSubLr</listEntry>
-                <listEntry value="6">@Strings.PSubGear</listEntry>
-                <listEntry value="7">@Strings.PSubIf</listEntry>
-                <listEntry value="8">@Strings.PSubTss</listEntry>
-                <listEntry value="9">@Strings.PSubCal</listEntry>
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerSubMid" title="@Strings.PowerSubMidTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.PSubNp</listEntry>
-                <listEntry value="10">@Strings.PSubAp</listEntry>
-                <listEntry value="1">@Strings.PSubLp</listEntry>
-                <listEntry value="11">@Strings.PSubWkg</listEntry>
-                <listEntry value="2">@Strings.PSubWPrime</listEntry>
-                <listEntry value="3">@Strings.PSub30s</listEntry>
-                <listEntry value="4">@Strings.PSubMax</listEntry>
-                <listEntry value="5">@Strings.PSubLr</listEntry>
-                <listEntry value="6">@Strings.PSubGear</listEntry>
-                <listEntry value="7">@Strings.PSubIf</listEntry>
-                <listEntry value="8">@Strings.PSubTss</listEntry>
-                <listEntry value="9">@Strings.PSubCal</listEntry>
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.powerSubRight" title="@Strings.PowerSubRightTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.PSubNp</listEntry>
-                <listEntry value="10">@Strings.PSubAp</listEntry>
-                <listEntry value="1">@Strings.PSubLp</listEntry>
-                <listEntry value="11">@Strings.PSubWkg</listEntry>
-                <listEntry value="2">@Strings.PSubWPrime</listEntry>
-                <listEntry value="3">@Strings.PSub30s</listEntry>
-                <listEntry value="4">@Strings.PSubMax</listEntry>
-                <listEntry value="5">@Strings.PSubLr</listEntry>
-                <listEntry value="6">@Strings.PSubGear</listEntry>
-                <listEntry value="7">@Strings.PSubIf</listEntry>
-                <listEntry value="8">@Strings.PSubTss</listEntry>
-                <listEntry value="9">@Strings.PSubCal</listEntry>
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.sparklineMode" title="@Strings.SparklineTitle">
@@ -129,24 +264,90 @@
                 <listEntry value="1">@Strings.SparkPower</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.bottomMid" title="@Strings.BottomMidTitle">
+        <setting propertyKey="@Properties.bottomSlotCount" title="@Strings.BottomCountTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.BotAscent</listEntry>
-                <listEntry value="1">@Strings.BotAltitude</listEntry>
-                <listEntry value="2">@Strings.BotLapAscent</listEntry>
-                <listEntry value="3">@Strings.BotDescent</listEntry>
-                <listEntry value="4">@Strings.BotVam</listEntry>
-                <listEntry value="5">@Strings.BotDest</listEntry>
+                <listEntry value="0">@Strings.CountOff</listEntry>
+                <listEntry value="1">@Strings.Count1</listEntry>
+                <listEntry value="2">@Strings.Count2</listEntry>
+                <listEntry value="3">@Strings.Count3</listEntry>
             </settingConfig>
         </setting>
-        <setting propertyKey="@Properties.bottomRight" title="@Strings.BottomRightTitle">
+        <setting propertyKey="@Properties.bottomSlotLeft" title="@Strings.BottomLeftTitle">
             <settingConfig type="list">
-                <listEntry value="0">@Strings.BotAscent</listEntry>
-                <listEntry value="1">@Strings.BotAltitude</listEntry>
-                <listEntry value="2">@Strings.BotLapAscent</listEntry>
-                <listEntry value="3">@Strings.BotDescent</listEntry>
-                <listEntry value="4">@Strings.BotVam</listEntry>
-                <listEntry value="5">@Strings.BotDest</listEntry>
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.bottomSlotMid" title="@Strings.BottomMidTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
+            </settingConfig>
+        </setting>
+        <setting propertyKey="@Properties.bottomSlotRight" title="@Strings.BottomRightTitle">
+            <settingConfig type="list">
+                <listEntry value="0">@Strings.MetricNp</listEntry>
+                <listEntry value="10">@Strings.MetricAp</listEntry>
+                <listEntry value="1">@Strings.MetricLp</listEntry>
+                <listEntry value="3">@Strings.Metric30s</listEntry>
+                <listEntry value="4">@Strings.MetricMax</listEntry>
+                <listEntry value="11">@Strings.MetricWkg</listEntry>
+                <listEntry value="12">@Strings.MetricPctFtp</listEntry>
+                <listEntry value="2">@Strings.MetricWPrime</listEntry>
+                <listEntry value="5">@Strings.MetricLr</listEntry>
+                <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="8">@Strings.MetricTss</listEntry>
+                <listEntry value="9">@Strings.MetricCal</listEntry>
+                <listEntry value="22">@Strings.MetricDist</listEntry>
+                <listEntry value="19">@Strings.MetricDest</listEntry>
+                <listEntry value="13">@Strings.MetricGrade</listEntry>
+                <listEntry value="14">@Strings.MetricAscent</listEntry>
+                <listEntry value="15">@Strings.MetricAltitude</listEntry>
+                <listEntry value="16">@Strings.MetricLapAscent</listEntry>
+                <listEntry value="18">@Strings.MetricVam</listEntry>
+                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
+                <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
+                <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
         </setting>
         <setting propertyKey="@Properties.criticalPower" title="@Strings.CpTitle">
@@ -155,5 +356,29 @@
         <setting propertyKey="@Properties.wPrimeJoules" title="@Strings.WPrimeTitle">
             <settingConfig type="numeric" min="1000" max="50000"/>
         </setting>
+        <group id="favoriteMetricsGroup" title="@Strings.FavGroupTitle" description="@Strings.FavGroupDesc">
+            <setting propertyKey="@Properties.qm0" title="@Strings.MetricNp"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm10" title="@Strings.MetricAp"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm1" title="@Strings.MetricLp"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm3" title="@Strings.Metric30s"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm4" title="@Strings.MetricMax"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm11" title="@Strings.MetricWkg"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm12" title="@Strings.MetricPctFtp"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm2" title="@Strings.MetricWPrime"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm5" title="@Strings.MetricLr"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm7" title="@Strings.MetricIf"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm8" title="@Strings.MetricTss"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm9" title="@Strings.MetricCal"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm22" title="@Strings.MetricDist"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm19" title="@Strings.MetricDest"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm13" title="@Strings.MetricGrade"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm14" title="@Strings.MetricAscent"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm15" title="@Strings.MetricAltitude"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm16" title="@Strings.MetricLapAscent"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm18" title="@Strings.MetricVam"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm20" title="@Strings.MetricWindLevel"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm21" title="@Strings.MetricWindSpeed"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm6" title="@Strings.MetricGear"><settingConfig type="boolean"/></setting>
+        </group>
     </settings>
 </resources>

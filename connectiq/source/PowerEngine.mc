@@ -239,6 +239,7 @@ class PowerEngine {
         return [zoneSec[0], zoneSec[1], zoneSec[2], zoneSec[3], zoneSec[4], zoneSec[5]] as Array<Number>;
     }
 
+    (:extendedCode)
     function restoreZoneSec(raw as Object?) as Boolean {
         if (!(raw instanceof Array)) {
             return false;
@@ -272,6 +273,7 @@ class PowerEngine {
         return [_npFourthSum, _npSampleCount, normalizedPower, _lastTimerSec, savedActiveSec] as Array<Object?>;
     }
 
+    (:extendedCode)
     function restoreNpState(fourthSum as Double?, sampleCount as Number?, npVal as Number?, lastSec as Number?, activeSec as Number?) as Boolean {
         // Allow early 15..29s checkpoint restore (sampleCount==0) to preserve powerActiveSec before first 30s NP window
         if (sampleCount != null && sampleCount == 0 && activeSec != null && (activeSec as Number) > 0 && (activeSec as Number) <= 864000) {
@@ -576,6 +578,13 @@ class PowerEngine {
         if (watts <= _zoneMaxW[4]) { return 5; }
         if (watts <= _zoneMaxW[5]) { return 6; }
         return 7;
+    }
+
+    function getZoneForWatts(watts as Number?) as Number {
+        if (watts == null || (watts as Number) <= 0) {
+            return 0;
+        }
+        return resolveZoneRaw((watts as Number).toFloat());
     }
 
     private function resolveZoneWithHysteresis(watts as Float, prevZone as Number) as Number {

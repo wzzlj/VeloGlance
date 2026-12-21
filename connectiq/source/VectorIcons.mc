@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 Toybox.Graphics、Toybox.Lang、Toybox.Math、EnvironmentEngine、LayoutMetrics 调色板常量与 RenderMetrics 响应式比例尺
-// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏 6 项图标、ClimbPro 坡度楔与无框飞镖风向箭头）
-// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView、UpperRightRenderer、TelemetryBands 与 BottomBarRenderer 调用
+// [OUTPUT]: 导出零帧分配且按屏宽等比缩放的矢量图元绘制函数（顶栏速度条、心形、曲柄、底栏/路线图标、ClimbPro 坡度楔、飞镖风向箭头及 1 栏专属轻量化仪表图元）
+// [POS]: connectiq/source 的无状态矢量图元渲染模块，被 VeloGlanceView、UpperRightRenderer、UpperRightHeroRenderer、TelemetryBands 与 MetricSlot 调用
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import Toybox.Graphics;
@@ -197,15 +197,6 @@ module VectorIcons {
         dc.fillRectangle(x, botY - barH, rm.sx(9), barH);
     }
 
-    // Total Descent icon (8x8px @ 246w downward solid triangle, mirror of drawAscentIcon)
-    function drawDescentIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
-        var halfH = rm.sx(4);
-        var topY = midY - halfH;
-        var botY = midY + halfH;
-        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-        fillTri(dc, x, topY, x + rm.sx(8), topY, x + rm.sx(4), botY);
-    }
-
     // VAM vertical climb speed icon (9x9px @ 246w stacked double upward chevrons)
     function drawVamIcon(dc as Graphics.Dc, x as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
         var halfH = rm.sx(4);
@@ -368,6 +359,259 @@ module VectorIcons {
             var nullThick = (baseThick > 2) ? (baseThick - 1) : 2;
             dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(wedgeL, wedgeBaseY - nullThick, wedgeR - wedgeL, nullThick);
+        }
+    }
+
+    // Minimalist pure-MIP vector flame icon for 1-slot kcal hero
+    function drawFlameIcon(dc as Graphics.Dc, cx as Number, midY as Number, col as Number, rm as RenderMetrics) as Void {
+        var r = rm.sx(4);
+        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, midY + rm.sx(2), r);
+        fillTri(dc, cx - r, midY + rm.sx(1), cx + r, midY + rm.sx(1), cx, midY - rm.sx(6));
+    }
+
+    // Horizontal battery capsule bar with positive terminal nub (for 1-slot W' balance)
+    function drawBatteryBar(
+        dc as Graphics.Dc,
+        x as Number,
+        y as Number,
+        w as Number,
+        h as Number,
+        pct as Number?,
+        fillCol as Number,
+        trackCol as Number,
+        bgCol as Number,
+        rm as RenderMetrics
+    ) as Void {
+        var nubW = rm.sx(3);
+        var bodyW = w - nubW - 1;
+        if (bodyW < 8) { return; }
+        var pen = (rm.canvasW >= 380) ? 2 : 1;
+        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pen);
+        dc.drawRoundedRectangle(x, y, bodyW, h, rm.sx(2));
+        dc.setPenWidth(1);
+        var nubH = h / 2;
+        if (nubH < 3) { nubH = 3; }
+        dc.fillRectangle(x + bodyW + 1, y + ((h - nubH) / 2), nubW, nubH);
+        if (pct == null) { return; }
+        var p = pct as Number;
+        if (p < 0) { p = 0; } else if (p > 100) { p = 100; }
+        var innerX = x + pen + 1;
+        var innerY = y + pen + 1;
+        var maxFillW = bodyW - ((pen + 1) * 2);
+        var innerH = h - ((pen + 1) * 2);
+        if (maxFillW > 0 && innerH > 0) {
+            dc.setColor(bgCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(innerX, innerY, maxFillW, innerH);
+            var fw = (maxFillW * p) / 100;
+            if (p > 0 && fw < 2) { fw = 2; }
+            if (fw > 0) {
+                dc.setColor(fillCol, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(innerX, innerY, fw, innerH);
+            }
+        }
+    }
+
+    // Center-balanced L/R force bar extending left or right from 0-offset center axis
+    function drawBalanceBar(
+        dc as Graphics.Dc,
+        x as Number,
+        y as Number,
+        w as Number,
+        h as Number,
+        leftPct as Number?,
+        col as Number,
+        trackCol as Number,
+        fgCol as Number
+    ) as Void {
+        var r = h / 2;
+        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, w, h, r);
+        var midX = x + (w / 2);
+        if (leftPct != null) {
+            var diff = (leftPct as Number) - 50; // >0 = left-heavy, <0 = right-heavy
+            var clamped = diff.abs();
+            if (clamped > 10) { clamped = 10; }
+            var halfW = (w / 2) - 1;
+            var barLen = (halfW * clamped) / 10;
+            if (barLen > 0) {
+                dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                if (diff > 0) {
+                    dc.fillRectangle(midX - barLen, y, barLen, h);
+                } else {
+                    dc.fillRectangle(midX, y, barLen, h);
+                }
+            }
+        }
+        dc.setColor(fgCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(midX, y - 2, 1, h + 4);
+    }
+
+    // Horizontal progress bar with vertical reference tick (for IF 0..1.20 with tick at 1.00)
+    function drawThresholdBar(
+        dc as Graphics.Dc,
+        x as Number,
+        y as Number,
+        w as Number,
+        h as Number,
+        ratio as Float?,
+        markRatio as Float,
+        col as Number,
+        trackCol as Number,
+        fgCol as Number
+    ) as Void {
+        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x, y, w, h, h / 2);
+        if (ratio != null) {
+            var r = ratio as Float;
+            if (r < 0.0) { r = 0.0; } else if (r > 1.0) { r = 1.0; }
+            var fw = Math.round(r * w.toFloat()).toNumber();
+            if (r > 0.0 && fw < 2) { fw = 2; }
+            if (fw > 0) {
+                dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(x, y, fw, h, h / 2);
+            }
+        }
+        var mx = x + Math.round(markRatio * w.toFloat()).toNumber();
+        dc.setColor(fgCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(mx, y - 2, 1, h + 4);
+    }
+
+    // Minimalist 0..6.0 W/kg tick rail with downward pointer triangle
+    function drawWkgSlider(
+        dc as Graphics.Dc,
+        x as Number,
+        y as Number,
+        w as Number,
+        wkg as Float?,
+        col as Number,
+        trackCol as Number,
+        mutedCol as Number,
+        rm as RenderMetrics
+    ) as Void {
+        var railH = (rm.canvasW >= 380) ? 3 : 2;
+        dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y, w, railH);
+        // Subtle ticks at 3.0, 4.0, 5.0 W/kg
+        var tickH = rm.sx(4);
+        dc.setColor(mutedCol, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x + (w / 2), y + railH, 1, tickH);
+        dc.fillRectangle(x + ((w * 2) / 3), y + railH, 1, tickH);
+        dc.fillRectangle(x + ((w * 5) / 6), y + railH, 1, tickH);
+        if (wkg != null) {
+            var r = (wkg as Float) / 6.0;
+            if (r < 0.0) { r = 0.0; } else if (r > 1.0) { r = 1.0; }
+            var px = x + Math.round(r * w.toFloat()).toNumber();
+            var triHalf = rm.sx(4);
+            var triH = rm.sx(5);
+            dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+            fillTri(dc, px - triHalf, y - triH, px + triHalf, y - triH, px, y);
+        }
+    }
+
+    // 4-step segmented load blocks (for 1-slot TSS)
+    function drawStepBlocks(
+        dc as Graphics.Dc,
+        x as Number,
+        y as Number,
+        w as Number,
+        h as Number,
+        activeCount as Number,
+        activeCol as Number,
+        trackCol as Number,
+        rm as RenderMetrics
+    ) as Void {
+        var gap = rm.sx(3);
+        var segW = (w - (gap * 3)) / 4;
+        if (segW < 3) { return; }
+        for (var i = 0; i < 4; i += 1) {
+            var sx = x + (i * (segW + gap));
+            dc.setColor((i < activeCount) ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(sx, y, segW, h, rm.sx(1));
+        }
+    }
+
+    // Stepped Beaufort wind bars (0..12 mapped cleanly onto 5 rising vertical bars)
+    function drawWindBars(
+        dc as Graphics.Dc,
+        x as Number,
+        baseY as Number,
+        w as Number,
+        maxH as Number,
+        bft as Number?,
+        col as Number,
+        trackCol as Number,
+        rm as RenderMetrics
+    ) as Void {
+        var gap = rm.sx(2);
+        var bw = (w - (gap * 4)) / 5;
+        if (bw < 2) { bw = 2; }
+        var lit = 0;
+        if (bft != null) {
+            var b = bft as Number;
+            if (b >= 8) { lit = 5; }
+            else if (b >= 6) { lit = 4; }
+            else if (b >= 4) { lit = 3; }
+            else if (b >= 2) { lit = 2; }
+            else if (b >= 1) { lit = 1; }
+        }
+        for (var i = 0; i < 5; i += 1) {
+            var bh = ((maxH * (i + 1)) / 5);
+            if (bh < 2) { bh = 2; }
+            dc.setColor((i < lit) ? col : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x + (i * (bw + gap)), baseY - bh, bw, bh);
+        }
+    }
+
+    // Electronic shifting stepped cassette graphic + optional 2x chainring indicator dots
+    function drawCassetteBars(
+        dc as Graphics.Dc,
+        x as Number,
+        baseY as Number,
+        w as Number,
+        maxH as Number,
+        frontIdx as Number?,
+        frontMax as Number?,
+        rearIdx as Number?,
+        rearMax as Number?,
+        activeCol as Number,
+        fgCol as Number,
+        trackCol as Number,
+        rm as RenderMetrics
+    ) as Void {
+        var startX = x;
+        var remW = w;
+        var is2x = (frontIdx != null && (frontMax == null || (frontMax as Number) > 1));
+        if (is2x) {
+            var fMax = (frontMax != null) ? (frontMax as Number) : 2;
+            var fi = frontIdx as Number;
+            var dotR = rm.sx(2);
+            var dotCx = x + dotR + 1;
+            var stepY = maxH / (fMax + 1);
+            for (var f = 1; f <= fMax; f += 1) {
+                var dy = baseY - (stepY * f);
+                dc.setColor((f == fi) ? fgCol : trackCol, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(dotCx, dy, dotR);
+            }
+            var off = (dotR * 2) + rm.sx(4);
+            startX += off;
+            remW -= off;
+        }
+        var cogs = (rearMax != null && (rearMax as Number) >= 7 && (rearMax as Number) <= 13) ? (rearMax as Number) : 12;
+        var gap = (rm.canvasW >= 380) ? 2 : 1;
+        var barW = (remW - (gap * (cogs - 1))) / cogs;
+        if (barW < 2) { barW = 2; gap = 1; barW = (remW - (gap * (cogs - 1))) / cogs; }
+        if (barW < 1) { barW = 1; }
+        var totalW = (cogs * barW) + ((cogs - 1) * gap);
+        var ox = startX + ((remW - totalW) / 2);
+        var ri = (rearIdx != null) ? (rearIdx as Number) : -1;
+        for (var i = 1; i <= cogs; i += 1) {
+            // Index 1 = largest climbing cog (tallest bar on left); index cogs = smallest cog (shortest bar on right)
+            var t = cogs - i + 1;
+            var bh = 3 + (((maxH - 3) * t) / cogs);
+            dc.setColor((i == ri) ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(ox + ((i - 1) * (barW + gap)), baseY - bh, barW, bh);
         }
     }
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 tools/fonts/Barlow-Bold.ttf 与 macOS CoreGraphics/CoreText/ImageIO 框架
-// [OUTPUT]: 生成 4 档分辨率（Edge 540/840、1040、550/850、1050/1060）各 9 套 7.5° 零裁切等宽数字斜体 Barlow Bold BMFont 与 4 档高清启动图标
+// [OUTPUT]: 生成 4 档分辨率（Edge 540/840、1040、550/850、1050/1060）各 10 套 7.5° 零裁切等宽数字斜体 Barlow Bold BMFont（含 0.80x 缩窄 FontWorkout）与 4 档高清启动图标
 // [POS]: connectiq/tools 的多分辨率字体与图标离线构建脚本，供资源更新时执行
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -21,6 +21,29 @@ struct FontSpec {
     let slantDeg: Double
     let slashWidth: Double
     let tabularDigits: Bool
+    let scaleX: Double
+
+    init(
+        id: String,
+        name: String,
+        targetCapPx: Int,
+        chars: String,
+        extraTracking: Int,
+        slantDeg: Double,
+        slashWidth: Double,
+        tabularDigits: Bool,
+        scaleX: Double = 1.0
+    ) {
+        self.id = id
+        self.name = name
+        self.targetCapPx = targetCapPx
+        self.chars = chars
+        self.extraTracking = extraTracking
+        self.slantDeg = slantDeg
+        self.slashWidth = slashWidth
+        self.tabularDigits = tabularDigits
+        self.scaleX = scaleX
+    }
 }
 
 struct TierSpec {
@@ -41,14 +64,14 @@ struct RenderedGlyph {
     let drawOriginX: Int
 }
 
-func loadFont(url: URL, size: CGFloat, slantDeg: Double) -> CTFont {
+func loadFont(url: URL, size: CGFloat, slantDeg: Double, scaleX: Double = 1.0) -> CTFont {
     guard let descs = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
           let desc = descs.first else {
         fatalError("Failed to load font descriptor from \(url.path)")
     }
-    if abs(slantDeg) > 0.01 {
+    if abs(slantDeg) > 0.01 || abs(scaleX - 1.0) > 0.001 {
         let tanSlant = CGFloat(tan(slantDeg * Double.pi / 180.0))
-        var matrix = CGAffineTransform(a: 1.0, b: 0.0, c: tanSlant, d: 1.0, tx: 0.0, ty: 0.0)
+        var matrix = CGAffineTransform(a: CGFloat(scaleX), b: 0.0, c: tanSlant, d: 1.0, tx: 0.0, ty: 0.0)
         return CTFontCreateWithFontDescriptor(desc, size, &matrix)
     }
     return CTFontCreateWithFontDescriptor(desc, size, nil)
@@ -276,7 +299,7 @@ func saveGrayscalePNG(pixels: [UInt8], width: Int, height: Int, to url: URL) {
 
 func generateFont(ttfURL: URL, outDir: URL, spec: FontSpec) {
     let ptSize = findPointSizeForCapHeight(url: ttfURL, targetCapPx: spec.targetCapPx, slantDeg: spec.slantDeg)
-    let font = loadFont(url: ttfURL, size: ptSize, slantDeg: spec.slantDeg)
+    let font = loadFont(url: ttfURL, size: ptSize, slantDeg: spec.slantDeg, scaleX: spec.scaleX)
     let canvasW = max(180, spec.targetCapPx * 4)
     let canvasH = max(180, spec.targetCapPx * 4)
     let baselineY = Int(Double(canvasH) * 0.72)
@@ -499,10 +522,11 @@ func makeTierSpecs(
         FontSpec(id: "FontPower50",   name: "barlow_50",     targetCapPx: caps[1], chars: "0123456789-",                        extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
         FontSpec(id: "FontSpeed44",   name: "barlow_44",     targetCapPx: caps[2], chars: "0123456789.-",                       extraTracking: largeTrack, slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
         FontSpec(id: "FontBio36",     name: "barlow_36",     targetCapPx: caps[3], chars: "0123456789-/",                       extraTracking: bioTrack,   slantDeg: 7.5, slashWidth: bioSlash, tabularDigits: true),
-        FontSpec(id: "FontGrade24",   name: "barlow_24",     targetCapPx: caps[4], chars: "0123456789.:+-",                     extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
-        FontSpec(id: "FontZoneBadge", name: "barlow_zone",   targetCapPx: caps[5], chars: "Z0123456789-:.+",                    extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontGrade24",   name: "barlow_24",     targetCapPx: caps[4], chars: "0123456789.:+-/%",                   extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
+        FontSpec(id: "FontZoneBadge", name: "barlow_zone",   targetCapPx: caps[5], chars: "Z0123456789-:.+/%°",                 extraTracking: midTrack,   slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: true),
         FontSpec(id: "FontSub17",     name: "barlow_sub_17", targetCapPx: caps[6], chars: "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst", extraTracking: midTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: true),
-        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: false),
+        FontSpec(id: "FontWorkout",   name: "barlow_wo",     targetCapPx: caps[6], chars: "0123456789:-+/W>ACDENOPRTU",          extraTracking: 0,          slantDeg: 7.5, slashWidth: subSlash, tabularDigits: true, scaleX: 0.80),
+        FontSpec(id: "FontLbl13",     name: "barlow_lbl_13", targetCapPx: caps[7], chars: "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", extraTracking: lblTrack,   slantDeg: 7.5, slashWidth: subSlash, tabularDigits: false),
         FontSpec(id: "FontMicro8",    name: "barlow_micro_8", targetCapPx: caps[8], chars: "0123456789AMP",                     extraTracking: 0,          slantDeg: 7.5, slashWidth: 0.0,      tabularDigits: false),
     ]
 }

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Activity/AntPlus/Application.Properties/Application.Storage/Lang/Math/System/Time/UserProfile 与八大领域引擎
-// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、课程自动计圈、功体比、%FTP、右上区双槽 8 模式、顶栏时间切换、统一 12 项功率副行与 6 项底栏槽位
+// [OUTPUT]: 导出 TelemetrySession 类，编排全量骑行指标、课程自动计圈、功体比、%FTP、三区 9 槽统一 22 项指标池（右上 1/2/3 栏、功率副行/底栏 0..3 栏）与无损升级迁移
 // [POS]: 遥测领域唯一编排层，解耦 VeloGlanceView 与算法/传感器/存储细节，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -23,35 +23,18 @@ class TelemetrySession {
     // Speed Sub-Row options (0=LP/AVG, 1=MAX/AVG, 2=Workout Timer/Power)
     public static const SPEED_LEFT_LP = 0; public static const SPEED_LEFT_MAX = 1; public static const SPEED_LEFT_WORKOUT = 2;
 
-    // Unified 8-option Upper-Right Dual-Slot pool (0..4 preserved for lossless Store upgrade compatibility)
-    public static const RIGHT_SLOT_WEDGE = 0;
-    public static const RIGHT_SLOT_GEAR = 1;
-    public static const RIGHT_SLOT_WIND_LEVEL = 2;
-    public static const RIGHT_SLOT_WIND_SPEED = 3;
-    public static const RIGHT_SLOT_WKG = 4;
-    public static const RIGHT_SLOT_GRADE_NUM = 5;
-    public static const RIGHT_SLOT_PCT_FTP = 6;
-    public static const RIGHT_SLOT_OFF = 7;
-
     // Divider Sparkline options (0=HR Sparkline, 1=Zwift P2 Power Micro-Bars)
     public static const SPARK_HR = 0;
     public static const SPARK_POWER = 1;
 
-    // Unified 12-option Power Sub-Row pool (AP=10, W/kg=11 keep 0..9 persistence backwards compatible)
-    public static const PSUB_NP = 0; public static const PSUB_LP = 1; public static const PSUB_WPRIME = 2;
-    public static const PSUB_30S = 3; public static const PSUB_MAX = 4; public static const PSUB_LR = 5;
-    public static const PSUB_GEAR = 6; public static const PSUB_IF = 7; public static const PSUB_TSS = 8;
-    public static const PSUB_CAL = 9; public static const PSUB_AP = 10; public static const PSUB_WKG = 11;
-
-    // Unified 6-option Bottom Bar pool shared across Mid / Right slots
-    public static const BOT_ASCENT = 0; public static const BOT_ALTITUDE = 1; public static const BOT_LAP_ASCENT = 2;
-    public static const BOT_DESCENT = 3; public static const BOT_VAM = 4; public static const BOT_DEST = 5;
-
-    private const CHECKPOINT_KEY = "vg_ckpt_v1";
+    private const CHECKPOINT_KEY = "vg_ckpt_v2";
+    private const LEGACY_CKPT_KEY = "vg_ckpt_v1";
+    private const CHECKPOINT_VER = 2;
     private const CHECKPOINT_INTERVAL_MS = 30000;
+    public var settingsActive as Boolean = false;
     private const LAP_FLASH_THROTTLE_MS = 5000;
     private const ANT_RETRY_INTERVAL_MS = 30000;
-    private const SETTINGS_SCHEMA_VER = 2;
+    private const SETTINGS_SCHEMA_VER = 3;
     private const MAX_VALID_SPEED_MPS = 42.0;
     private const MAX_VALID_HR = 240;
     private const MAX_VALID_CADENCE = 240;
@@ -74,13 +57,17 @@ class TelemetrySession {
     public var lapAvgSpeedKmh as Float? = null; public var maxSpeedKmh as Float? = null;
     public var topTimeMode as Number = TOP_TIME_LAP_RIDE;
     public var speedSubLeft as Number = SPEED_LEFT_LP;
-    public var rightSlotTop as Number = RIGHT_SLOT_GRADE_NUM; public var rightSlotBot as Number = RIGHT_SLOT_WEDGE;
+    public var rightLayout as Number = MetricSlot.RIGHT_LAYOUT_1;
+    public var rightSlot1 as Number = MetricSlot.METRIC_GRADE; public var rightSlot2 as Number = MetricSlot.METRIC_GEAR;
+    public var rightSlot3 as Number = MetricSlot.METRIC_WIND_LEVEL;
     public var powerVal as Number? = null; public var power30s as Number? = null;
     public var powerZone as Number = 0; public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
-    public var powerSubLeft as Number = PSUB_NP; public var powerSubMid as Number = PSUB_LP; public var powerSubRight as Number = PSUB_WPRIME;
+    public var powerSubCount as Number = 3; public var powerSubLeft as Number = MetricSlot.METRIC_NP;
+    public var powerSubMid as Number = MetricSlot.METRIC_LP; public var powerSubRight as Number = MetricSlot.METRIC_WPRIME;
     public var sparklineMode as Number = SPARK_HR;
-    public var bottomMid as Number = BOT_ASCENT; public var bottomRight as Number = BOT_ALTITUDE;
+    public var bottomSlotCount as Number = 3; public var bottomSlotLeft as Number = MetricSlot.METRIC_DIST;
+    public var bottomSlotMid as Number = MetricSlot.METRIC_ASCENT; public var bottomSlotRight as Number = MetricSlot.METRIC_ALTITUDE;
     public var npVal as Number? = null; public var npStale as Boolean = false;
     public var avgPowerVal as Number? = null; public var lapAvgPower as Number? = null;
     public var wkgVal as Float? = null; public var pctFtpVal as Number? = null;
@@ -90,7 +77,7 @@ class TelemetrySession {
     public var rearGearIdx as Number? = null; public var rearGearMax as Number? = null;
     public var intensityFactor as Float? = null; public var tssVal as Number? = null;
     public var maxPowerVal as Number? = null; public var caloriesVal as Number? = null;
-    public var lapAscentM as Number? = null; public var descentM as Number? = null;
+    public var lapAscentM as Number? = null;
     public var vamMph as Number? = null; public var destDistKm as Float? = null;
     public var weatherTempC as Float? = null; public var windArrowDeg as Number? = null;
     public var windSpeedMps as Float? = null; public var windBeaufort as Number? = null;
@@ -291,25 +278,37 @@ class TelemetrySession {
         return (v >= minVal && v <= maxVal) ? v : fallback;
     }
 
-    function usesPowerSlot(mode as Number) as Boolean {
-        return (powerSubLeft == mode || powerSubMid == mode || powerSubRight == mode);
+    static function resolveMetricProp(key as String, fallback as Number) as Number {
+        var v = fallback;
+        try { v = coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
+        return MetricSlot.normalizeMetricId(v, fallback);
     }
 
-    function usesRightSlot(mode as Number) as Boolean {
-        return (rightSlotTop == mode || rightSlotBot == mode);
+    // Active-slot-only sensor demand gate: hidden slots (due to layout/count reduction) never wake ANT+ or Weather
+    function usesMetric(metricId as Number) as Boolean {
+        if (rightSlot1 == metricId || (rightLayout >= 2 && rightSlot2 == metricId) || (rightLayout >= 3 && rightSlot3 == metricId)) { return true; }
+        if ((powerSubCount >= 1 && powerSubLeft == metricId) || (powerSubCount >= 2 && powerSubMid == metricId) || (powerSubCount >= 3 && powerSubRight == metricId)) { return true; }
+        if ((bottomSlotCount >= 1 && bottomSlotLeft == metricId) || (bottomSlotCount >= 2 && bottomSlotMid == metricId) || (bottomSlotCount >= 3 && bottomSlotRight == metricId)) { return true; }
+        return false;
     }
 
-    // One-time lossless migration for v2.5.0 Store upgrades (preserves legacy 30s sub-slot choice if present)
+    // One-time lossless migrations for Store upgrades (v2.5.0 powerSubSlot -> v2.8.3 unified 9-slot schema)
+    (:extendedCode)
     function migrateLegacySettingsOnce() as Void {
         var ver = 0;
         try { ver = coerceNumberProp(Properties.getValue("settingsVersion"), 0); } catch (e) {}
         if (ver >= SETTINGS_SCHEMA_VER) { return; }
-        try {
-            var oldSub = Properties.getValue("powerSubSlot");
-            if (oldSub != null && coerceNumberProp(oldSub, -1) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), PSUB_LP) == PSUB_LP) {
-                Properties.setValue("powerSubMid", PSUB_30S);
-            }
-        } catch (e) {}
+        if (ver < 2) {
+            try {
+                var oldSub = Properties.getValue("powerSubSlot");
+                if (oldSub != null && coerceNumberProp(oldSub, -1) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), MetricSlot.METRIC_LP) == MetricSlot.METRIC_LP) {
+                    Properties.setValue("powerSubMid", MetricSlot.METRIC_30S);
+                }
+            } catch (e) {}
+        }
+        if (ver < 3) {
+            MetricSlot.migrateV2ToV3();
+        }
         try { Properties.setValue("settingsVersion", SETTINGS_SCHEMA_VER); } catch (e) {}
     }
 
@@ -333,21 +332,26 @@ class TelemetrySession {
 
         topTimeMode = resolveBoundedProp("topTimeMode", TOP_TIME_LAP_RIDE, TOP_TIME_LAP_RIDE, TOP_TIME_RIDE_ELAPSED);
         speedSubLeft = resolveBoundedProp("speedSubLeft", SPEED_LEFT_LP, SPEED_LEFT_LP, SPEED_LEFT_WORKOUT);
-        rightSlotTop = resolveBoundedProp("rightSlotTop", RIGHT_SLOT_GRADE_NUM, RIGHT_SLOT_WEDGE, RIGHT_SLOT_OFF);
-        rightSlotBot = resolveBoundedProp("gradeSubSlot", RIGHT_SLOT_WEDGE, RIGHT_SLOT_WEDGE, RIGHT_SLOT_OFF);
-        powerSubLeft = resolveBoundedProp("powerSubLeft", PSUB_NP, PSUB_NP, PSUB_WKG);
-        powerSubMid = resolveBoundedProp("powerSubMid", PSUB_LP, PSUB_NP, PSUB_WKG);
-        powerSubRight = resolveBoundedProp("powerSubRight", PSUB_WPRIME, PSUB_NP, PSUB_WKG);
+        rightLayout = resolveBoundedProp("rightLayout", MetricSlot.RIGHT_LAYOUT_1, MetricSlot.RIGHT_LAYOUT_1, MetricSlot.RIGHT_LAYOUT_3);
+        rightSlot1 = resolveMetricProp("rightSlot1", MetricSlot.METRIC_GRADE);
+        rightSlot2 = resolveMetricProp("rightSlot2", MetricSlot.METRIC_GEAR);
+        rightSlot3 = resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_LEVEL);
+        powerSubCount = resolveBoundedProp("powerSubCount", 3, 0, 3);
+        powerSubLeft = resolveMetricProp("powerSubLeft", MetricSlot.METRIC_NP);
+        powerSubMid = resolveMetricProp("powerSubMid", MetricSlot.METRIC_LP);
+        powerSubRight = resolveMetricProp("powerSubRight", MetricSlot.METRIC_WPRIME);
         sparklineMode = resolveBoundedProp("sparklineMode", SPARK_HR, SPARK_HR, SPARK_POWER);
-        bottomMid = resolveBoundedProp("bottomMid", BOT_ASCENT, BOT_ASCENT, BOT_DEST);
-        bottomRight = resolveBoundedProp("bottomRight", BOT_ALTITUDE, BOT_ASCENT, BOT_DEST);
+        bottomSlotCount = resolveBoundedProp("bottomSlotCount", 3, 0, 3);
+        bottomSlotLeft = resolveMetricProp("bottomSlotLeft", MetricSlot.METRIC_DIST);
+        bottomSlotMid = resolveMetricProp("bottomSlotMid", MetricSlot.METRIC_ASCENT);
+        bottomSlotRight = resolveMetricProp("bottomSlotRight", MetricSlot.METRIC_ALTITUDE);
 
         // Decouple physiological W'bal lifecycle from display slot selection: keep tracking in background
-        // (~10 float ops/sec, 0 allocs) so cycling or moving slots mid-ride never wipes W' reserve back to 100%.
+        // (~10 float ops/sec, 0 allocs) so hiding or moving slots mid-ride never wipes W' reserve back to 100%.
         wPrimeEngine.setConfig((cp >= 50) ? cp : activeFtp, wPrime);
 
-        // Lazy ANT+ BikePower lifecycle: allocate ONLY when any power sub-slot uses L/R Balance
-        if (usesPowerSlot(PSUB_LR)) {
+        // Lazy ANT+ BikePower lifecycle: allocate ONLY when any active slot uses L/R Balance
+        if (usesMetric(MetricSlot.METRIC_LR)) {
             ensureBikePower(System.getTimer());
         } else {
             _bikePower = null;
@@ -372,7 +376,7 @@ class TelemetrySession {
     }
 
     private function pollPowerBalance(rawPower as Number?, nowMs as Number) as Void {
-        if (!usesPowerSlot(PSUB_LR)) { return; }
+        if (!usesMetric(MetricSlot.METRIC_LR)) { return; }
         ensureBikePower(nowMs);
         if (_bikePower != null && rawPower != null && (rawPower as Number) > 0) {
             try {
@@ -389,9 +393,10 @@ class TelemetrySession {
     function clearCheckpoint() as Void {
         _lastCheckpointMs = -1;
         _hasLastLapFlushWall = false;
-        try { Storage.deleteValue(CHECKPOINT_KEY); } catch (e) {}
+        try { Storage.deleteValue(CHECKPOINT_KEY); Storage.deleteValue(LEGACY_CKPT_KEY); } catch (e) {}
     }
 
+    // Compact 27-element positional Array payload (~320 B vs 1,456 B Dictionary) cuts Flash serialization peak
     function saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Void {
         var np = powerEngine.exportNpState();
         var wp = wPrimeEngine.exportState();
@@ -400,70 +405,58 @@ class TelemetrySession {
         var savedElapsed = (elapsedMs != null && (elapsedMs as Number) >= 0)
             ? elapsedMs
             : ((wpElapsed != null && (wpElapsed as Number) >= 0) ? wpElapsed : null);
-        var payload = {
-            "s" => startSec, "t" => timerMs, "el" => savedElapsed,
-            "np4" => np[0], "npc" => np[1], "npv" => np[2], "npt" => np[3], "pas" => np[4],
-            "zt" => powerEngine.exportZoneSec(),
-            "wb" => wp[0], "wt" => wp[1], "wm" => wp[3], "wl" => wp[4],
-            "lt" => lp[0], "ld" => lp[1], "la" => lp[2],
-            "lps" => lp[3], "lpt" => lp[4], "l1" => lp[5], "ll" => lp[6],
-            "lvd" => lp[7], "lvt" => lp[8], "lpa" => lp[9],
-            "wa" => workoutTracker.isActive, "wh" => workoutTracker.stepHash, "wst" => workoutTracker.exportStepStartMs()
-        };
+        var payload = [
+            CHECKPOINT_VER, startSec, timerMs, savedElapsed,
+            np[0], np[1], np[2], np[3], np[4],
+            powerEngine.exportZoneSec(),
+            wp[0], wp[1], wp[3], wp[4],
+            lp[0], lp[1], lp[2], lp[3], lp[4], lp[5], lp[6], lp[7], lp[8], lp[9],
+            workoutTracker.isActive, workoutTracker.stepHash, workoutTracker.exportStepStartMs()
+        ];
         // Advance _lastCheckpointMs unconditionally so failed flash writes back off by CHECKPOINT_INTERVAL_MS
         _lastCheckpointMs = timerMs;
         try {
             Storage.setValue(CHECKPOINT_KEY, payload as Storage.ValueType);
-        } catch (e) {
-            // Never disrupt rendering if storage write fails
-        }
+            Storage.deleteValue(LEGACY_CKPT_KEY);
+        } catch (e) {}
     }
 
+    (:extendedCode)
     function tryRestoreCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Boolean {
         _lastLapRestored = false;
         try {
             var raw = Storage.getValue(CHECKPOINT_KEY);
-            if (!(raw instanceof Dictionary)) { return false; }
-            var d = raw as Dictionary<String, Object?>;
-            var savedStart = asNum(d.get("s"));
-            var savedTimer = asNum(d.get("t"));
+            if (!(raw instanceof Array) || (raw as Array).size() < 27) { return false; }
+            var a = raw as Array<Object?>;
+            if (asNum(a[0]) != CHECKPOINT_VER) { return false; }
+            var savedStart = asNum(a[1]);
+            var savedTimer = asNum(a[2]);
             if (savedStart == null || savedTimer == null ||
                 (savedStart as Number) != startSec || ((savedTimer as Number) - timerMs) > 10000) {
                 return false;
             }
-
-            var npOk = powerEngine.restoreNpState(
-                asDbl(d.get("np4")), asNum(d.get("npc")), asNum(d.get("npv")), asNum(d.get("npt")), asNum(d.get("pas"))
-            );
-            var ztOk = powerEngine.restoreZoneSec(d.get("zt"));
-            var wpOk = wPrimeEngine.restoreState(asFlt(d.get("wb")), asNum(d.get("wt")), asFlt(d.get("wm")), asBool(d.get("wl")));
-
+            var npOk = powerEngine.restoreNpState(asDbl(a[4]), asNum(a[5]), asNum(a[6]), asNum(a[7]), asNum(a[8]));
+            var ztOk = powerEngine.restoreZoneSec(a[9]);
+            var wpOk = wPrimeEngine.restoreState(asFlt(a[10]), asNum(a[11]), asFlt(a[12]), asBool(a[13]));
             if (wpOk) {
-                var savedElapsed = asNum(d.get("el"));
+                var savedElapsed = asNum(a[3]);
                 if (savedElapsed != null && (savedElapsed as Number) >= 0 && elapsedMs != null && (elapsedMs as Number) >= 0) {
-                    var dElapsed = (elapsedMs as Number) - (savedElapsed as Number);
                     var dTimer = timerMs - (savedTimer as Number);
                     if (dTimer < 0) { dTimer = 0; }
-                    var offlinePauseMs = dElapsed - dTimer;
+                    var offlinePauseMs = ((elapsedMs as Number) - (savedElapsed as Number)) - dTimer;
                     if (offlinePauseMs > 0) { wPrimeEngine.applyOfflineRecovery(offlinePauseMs); }
                 }
             }
-
             var lapOk = false;
             if (!_lapExplicitlyMarked) {
                 lapOk = lapEngine.restoreState(
-                    asNum(d.get("lt")), asFlt(d.get("ld")), asNum(d.get("la")),
-                    asDbl(d.get("lps")), asDbl(d.get("lpt")), asBool(d.get("l1")), asNum(d.get("ll")),
-                    asDbl(d.get("lvd")), asDbl(d.get("lvt")), asBool(d.get("lpa"))
+                    asNum(a[14]), asFlt(a[15]), asNum(a[16]), asDbl(a[17]), asDbl(a[18]),
+                    asBool(a[19]), asNum(a[20]), asDbl(a[21]), asDbl(a[22]), asBool(a[23])
                 );
             }
             _lastLapRestored = lapOk;
-            workoutTracker.restoreState(asBool(d.get("wa")), asNum(d.get("wh")), asNum(d.get("wst")));
-
-            if (!npOk && !ztOk && !wpOk && !lapOk) {
-                return false;
-            }
-
+            workoutTracker.restoreState(asBool(a[24]), asNum(a[25]), asNum(a[26]));
+            if (!npOk && !ztOk && !wpOk && !lapOk) { return false; }
             _lastCheckpointMs = savedTimer as Number;
             syncEngineOutputs();
             return true;
@@ -494,7 +487,7 @@ class TelemetrySession {
         _hasLastLapFlushWall = false; _lastLapFlushWallMs = 0;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
         speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
-        distanceKm = null; ascentM = null; descentM = null; altitudeM = null; destDistKm = null;
+        distanceKm = null; ascentM = null; altitudeM = null; destDistKm = null;
         timerSec = 0; elapsedSec = 0; isRecording = false;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
         intensityFactor = null; tssVal = null; avgPowerVal = null; maxPowerVal = null; caloriesVal = null;
@@ -546,7 +539,7 @@ class TelemetrySession {
         }
         lapEngine.markLapPending(effTimer);
         syncEngineOutputs();
-        if (_baselineReady && startSec != null) {
+        if (!settingsActive && _baselineReady && startSec != null) {
             _lastStartSec = startSec; _lastTimerMs = effTimer; _lastElapsedMs = elMs;
             var wallMs = System.getTimer();
             if (!_hasLastLapFlushWall || !WorkoutTracker.withinWindow(wallMs, _lastLapFlushWallMs, LAP_FLASH_THROTTLE_MS)) {
@@ -611,12 +604,12 @@ class TelemetrySession {
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
         pollPowerBalance(info.currentPower, nowMs);
-        var usesWeather = usesRightSlot(RIGHT_SLOT_WIND_LEVEL) || usesRightSlot(RIGHT_SLOT_WIND_SPEED);
+        var usesWeather = usesMetric(MetricSlot.METRIC_WIND_LEVEL) || usesMetric(MetricSlot.METRIC_WIND_SPEED);
         environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, usesWeather);
         var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
         trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
 
-        if (_baselineReady && isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
+        if (!settingsActive && _baselineReady && isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
             saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs);
         }
@@ -645,7 +638,6 @@ class TelemetrySession {
 
         distanceKm = (cleanDistM != null) ? ((cleanDistM as Float) / 1000.0) : null;
         ascentM = ascNum;
-        descentM = sanitizeAscentM((info has :totalDescent) ? info.totalDescent : null);
         altitudeM = sanitizeAltitudeM(info.altitude);
         var cleanDestM = sanitizeDistM((info has :distanceToDestination) ? info.distanceToDestination : null);
         destDistKm = (cleanDestM != null) ? ((cleanDestM as Float) / 1000.0) : null;

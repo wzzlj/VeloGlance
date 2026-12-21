@@ -119,6 +119,7 @@ class WorkoutTracker {
     }
 
     // Restores persisted checkpoint state (wa/wh/wst). Legacy checkpoints with savedActive==null leave tracker untouched.
+    (:extendedCode)
     function restoreState(savedActive as Boolean?, savedHash as Number?, savedStepStartMs as Number?) as Void {
         if (savedActive == null) {
             return;

@@ -10,7 +10,8 @@ import Toybox.Math;
 // Resilient to brief 1s sensor nulls, tiny GPS distance jitter, and <=10s Auto Pause snap-backs,
 // while resetting cleanly on stops (>5s low speed or Auto Pause), long gaps, or barometer calibration jumps.
 class GradeEngine {
-    private const BUF_SIZE = 40;
+    // 14 distance-thinned samples (>=2m step) span >=26m > 25m window; nearest qualifying sample never falls past slot 14
+    private const BUF_SIZE = 14;
     private const MIN_SAMPLE_STEP_M = 2.0;
     private const WINDOW_M = 25.0;        // Faster 25m window (~35-40% snappier climb response, closer to Edge 540 native)
     private const MIN_SPEED_MPS = 0.8;    // ~2.9 km/h (keeps steep 12-18% slow climbs active while filtering stops)

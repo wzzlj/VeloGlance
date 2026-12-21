@@ -17,15 +17,15 @@ class TrendEngine {
     private const MAX_HR_GAP_MS = 10000;
     private const MIN_HR_STEP_MS = 1000;
 
-    public var hrHist as Array<Number> = new Array<Number>[36];
-    public var hrZoneHist as Array<Number> = new Array<Number>[36];
+    public var hrHist as ByteArray = new [36]b;
+    public var hrZoneHist as ByteArray = new [36]b;
     public var hrHistIdx as Number = 0;
     public var hrHistCnt as Number = 0;
     private var _hasHrMs as Boolean = false;
     private var _lastHrMs as Number = 0;
 
     public var pwrHist as Array<Number> = new Array<Number>[44];
-    public var pwrZoneHist as Array<Number> = new Array<Number>[44];
+    public var pwrZoneHist as ByteArray = new [44]b;
     public var pwrHistIdx as Number = 0;
     public var pwrHistCnt as Number = 0;
     private var _lastPwrSec as Number = -1;

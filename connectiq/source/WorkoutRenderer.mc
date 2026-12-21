@@ -137,26 +137,32 @@ module WorkoutRenderer {
         var rightStr = _cachedRightStr;
         var hasW = _cachedRightHasW;
         var sepStr = isPreview ? ">" : "/";
-        var sepW = isPreview ? rm.wGtMicro : rm.wSlashMicro;
-
-        var sFont = rm.fSubVal;
-        var sBase = rm.bSubVal;
+        var sFont = rm.fWorkout;
+        var sepFont = rm.fWorkout;
+        var sepW = isPreview ? rm.wGtWo : rm.wSlashWo;
+        var wattW = hasW ? rm.wWattWo : 0;
         var leftW = dc.getTextWidthInPixels(leftStr, sFont);
         var rightW = dc.getTextWidthInPixels(rightStr, sFont);
-        var sepGap = rm.sx(5);
-        var sufGap = rm.sx(1);
-        var wSuf = hasW ? (sufGap + rm.wWattLbl) : 0;
-        var rowW = leftW + (sepGap * 2) + sepW + rightW + wSuf;
+        var sepGap = rm.sx(2);
+        var maxSubW = rm.speedSubMaxW;
+        var rowW = leftW + (sepGap * 2) + sepW + rightW + wattW;
 
-        if (rowW > rm.sx(150)) {
-            sepGap = rm.sx(2);
-            rowW = leftW + (sepGap * 2) + sepW + rightW + wSuf;
+        if (rowW > maxSubW) {
+            sepGap = rm.sx(1);
+            rowW = leftW + (sepGap * 2) + sepW + rightW + wattW;
         }
-        if (rowW > rm.sx(153)) {
+        if (rowW > maxSubW) {
             sFont = rm.fLbl;
-            sBase = rm.bLbl;
+            sepFont = rm.fLbl;
+            sepW = isPreview ? rm.wGtMicro : rm.wSlashMicro;
+            wattW = hasW ? rm.wWattLbl : 0;
             leftW = dc.getTextWidthInPixels(leftStr, sFont);
             rightW = dc.getTextWidthInPixels(rightStr, sFont);
+            sepGap = rm.sx(1);
+            rowW = leftW + (sepGap * 2) + sepW + rightW + wattW;
+            if (rowW > maxSubW) {
+                sepGap = 0;
+            }
         }
 
         var leftCol = muted;
@@ -178,21 +184,21 @@ module WorkoutRenderer {
             }
         }
 
-        var lblY = rm.spdSubY + sBase - rm.bLbl;
+        var drawY = (sFont == rm.fLbl) ? (rm.spdSubY + rm.bSubVal - rm.bLbl) : rm.spdSubY;
         var rx = rm.marginX;
         dc.setColor(leftCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rx, rm.spdSubY, sFont, leftStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(rx, drawY, sFont, leftStr, Graphics.TEXT_JUSTIFY_LEFT);
         rx += leftW + sepGap;
 
         dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rx, lblY, rm.fLbl, sepStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(rx, drawY, sepFont, sepStr, Graphics.TEXT_JUSTIFY_LEFT);
         rx += sepW + sepGap;
 
         dc.setColor(rightCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(rx, rm.spdSubY, sFont, rightStr, Graphics.TEXT_JUSTIFY_LEFT);
+        dc.drawText(rx, drawY, sFont, rightStr, Graphics.TEXT_JUSTIFY_LEFT);
         if (hasW) {
             dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(rx + rightW + sufGap, lblY, rm.fLbl, "W", Graphics.TEXT_JUSTIFY_LEFT);
+            dc.drawText(rx + rightW, drawY, sepFont, "W", Graphics.TEXT_JUSTIFY_LEFT);
         }
     }
 }

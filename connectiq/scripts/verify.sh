@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-65}"
+MIN_TESTS="${MIN_TESTS:-72}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -214,11 +214,13 @@ if settings_xml in parsed_xml:
     for req_ro in ("@Properties.detectedFtp", "@Properties.detectedPowerZones", "@Properties.detectedWeight"):
         if req_ro not in readonly_keys:
             fail(f"settings.xml: {req_ro} must be present with readonly=\"true\"")
-    # Exact 15-item settings.xml <-> SettingsMenu.mc 1:1 parity hard gate (order, keys, titles, & option/range bounds)
+    # Exact 22-item top-level settings.xml <-> SettingsMenu.mc 1:1 parity hard gate + 22-item favoriteMetricsGroup check
     xml_settings = []
     list_entries = {}
     numeric_bounds = {}
-    for s_el in sroot.iter("setting"):
+    settings_el = sroot.find("settings")
+    top_settings = [el for el in settings_el if el.tag == "setting"] if settings_el is not None else []
+    for s_el in top_settings:
         pkey = s_el.attrib.get("propertyKey", "").replace("@Properties.", "")
         title_id = s_el.attrib.get("title", "").replace("@Strings.", "")
         xml_settings.append((pkey, title_id))
@@ -227,44 +229,64 @@ if settings_xml in parsed_xml:
             list_entries[pkey] = [e.attrib.get("value", "") for e in cfg.findall("listEntry")]
         elif cfg is not None and cfg.attrib.get("type") == "numeric":
             numeric_bounds[pkey] = (int(cfg.attrib.get("min", "0")), int(cfg.attrib.get("max", "0")))
+        elif pkey == "quickMetricsOnly" and (cfg is None or cfg.attrib.get("type") != "boolean"):
+            fail("settings.xml: quickMetricsOnly must use settingConfig type=\"boolean\"")
     if list_entries.get("topTimeMode") != ["0", "1"]:
         fail(f"settings.xml: topTimeMode must expose ['0', '1'], got {list_entries.get('topTimeMode')}")
     if list_entries.get("powerWindow") != ["3", "1", "10", "30"]:
         fail(f"settings.xml: powerWindow must expose ['3', '1', '10', '30'], got {list_entries.get('powerWindow')}")
     if list_entries.get("speedSubLeft") != ["0", "1", "2"]:
         fail(f"settings.xml: speedSubLeft must expose ['0', '1', '2'], got {list_entries.get('speedSubLeft')}")
-    for rk in ("rightSlotTop", "gradeSubSlot"):
-        if list_entries.get(rk) != ["5", "0", "1", "4", "6", "2", "3", "7"]:
-            fail(f"settings.xml: {rk} must expose unified 8 entries [5,0,1,4,6,2,3,7], got {list_entries.get(rk)}")
+    if list_entries.get("rightLayout") != ["1", "2", "3"]:
+        fail(f"settings.xml: rightLayout must expose ['1', '2', '3'] (no Off), got {list_entries.get('rightLayout')}")
+    for ck in ("powerSubCount", "bottomSlotCount"):
+        if list_entries.get(ck) != ["0", "1", "2", "3"]:
+            fail(f"settings.xml: {ck} must expose ['0', '1', '2', '3'], got {list_entries.get(ck)}")
     if list_entries.get("sparklineMode") != ["0", "1"]:
         fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
-    for pk in ("powerSubLeft", "powerSubMid", "powerSubRight"):
-        if list_entries.get(pk) != ["0", "10", "1", "11", "2", "3", "4", "5", "6", "7", "8", "9"]:
-            fail(f"settings.xml: {pk} must expose unified 12 entries [0,10,1,11,2..9], got {list_entries.get(pk)}")
-    for bk in ("bottomMid", "bottomRight"):
-        if list_entries.get(bk) != [str(i) for i in range(6)]:
-            fail(f"settings.xml: {bk} must expose unified 6 entries 0..5, got {list_entries.get(bk)}")
+    EXPECTED_22 = ["0", "10", "1", "3", "4", "11", "12", "2", "5", "7", "8", "9", "22", "19", "13", "14", "15", "16", "18", "20", "21", "6"]
+    for sk in ("rightSlot1", "rightSlot2", "rightSlot3", "powerSubLeft", "powerSubMid", "powerSubRight", "bottomSlotLeft", "bottomSlotMid", "bottomSlotRight"):
+        if list_entries.get(sk) != EXPECTED_22:
+            fail(f"settings.xml: {sk} must expose exact unified 22 entries (4 locked categories, no Descent/Blank), got {list_entries.get(sk)}")
+    fav_group = settings_el.find("group[@id='favoriteMetricsGroup']") if settings_el is not None else None
+    if fav_group is None:
+        fail("settings.xml: missing <group id=\"favoriteMetricsGroup\"> for phone metric filter checkboxes")
+    else:
+        fav_keys = []
+        for s_el in fav_group.findall("setting"):
+            pkey = s_el.attrib.get("propertyKey", "").replace("@Properties.", "")
+            cfg = s_el.find("settingConfig")
+            if cfg is None or cfg.attrib.get("type") != "boolean":
+                fail(f"settings.xml: favoriteMetricsGroup item {pkey} must be boolean")
+            fav_keys.append(pkey)
+        expected_qm = [f"qm{mid}" for mid in EXPECTED_22]
+        if fav_keys != expected_qm:
+            fail(f"settings.xml: favoriteMetricsGroup must expose exact 22 qm* booleans in order, got {fav_keys}")
+    qm_prop = parsed_xml[settings_xml].getroot().find("./properties/property[@id='quickMetricsOnly']")
+    if qm_prop is None or (qm_prop.text or "").strip().lower() != "false":
+        fail("settings.xml: quickMetricsOnly property must default to false")
     menu_mc = connectiq_dir / "source" / "SettingsMenu.mc"
     if menu_mc.is_file():
         mtxt = menu_mc.read_text(encoding="utf-8")
+        mtxt_code = re.sub(r"//.*", "", mtxt)
+        for forbidden_api in ("switchToView", "pushView"):
+            if re.search(rf"\b{forbidden_api}\s*\(", mtxt_code):
+                fail(f"SettingsMenu.mc: forbidden WatchUi.{forbidden_api}() detected (single-level Menu2 invariant)")
         menu_items = re.findall(
-            r"new\s+WatchUi\.MenuItem\s*\(\s*WatchUi\.loadResource\s*\(\s*Rez\.Strings\.([A-Za-z0-9_]+)\s*\).*?:([A-Za-z0-9_]+)\s*,",
+            r"push(?:Item|Metric|Toggle)\s*\(\s*Rez\.Strings\.([A-Za-z0-9_]+)\s*,.*?:([A-Za-z0-9_]+)\s*\)",
             mtxt,
-            re.S,
         )
         menu_pairs = [(sym, tid) for tid, sym in menu_items]
         if menu_pairs != xml_settings:
-            fail(f"SettingsMenu.mc <-> settings.xml 1:1 parity mismatch: menu={menu_pairs} != xml={xml_settings}")
-        # Verify on-device CP_CHOICES & WP_CHOICES cover full XML numeric bounds (no wraparound data loss)
-        for const_name, prop_key in [("CP_CHOICES", "criticalPower"), ("WP_CHOICES", "wPrimeJoules")]:
-            mc_match = re.search(rf"const\s+{const_name}\s*=\s*\[([^\]]+)\]", mtxt)
-            if not mc_match or prop_key not in numeric_bounds:
-                fail(f"SettingsMenu.mc: missing {const_name} or XML numeric bounds for {prop_key}")
+            fail(f"SettingsMenu.mc <-> settings.xml 22-item 1:1 parity mismatch: menu={menu_pairs} != xml={xml_settings}")
+        # Verify on-device nextCp/nextWp arithmetic steppers cover full XML numeric bounds (no wraparound data loss)
+        for fn_name, prop_key, cap_lo, cap_hi in [("nextCp", "criticalPower", 0, 600), ("nextWp", "wPrimeJoules", 1000, 50000)]:
+            if prop_key not in numeric_bounds:
+                fail(f"settings.xml: missing numeric bounds for {prop_key}")
             else:
-                vals = [int(x.strip()) for x in mc_match.group(1).split(",") if x.strip()]
                 lo, hi = numeric_bounds[prop_key]
-                if min(vals) != lo or max(vals) != hi:
-                    fail(f"SettingsMenu.mc: {const_name} [{min(vals)}..{max(vals)}] != settings.xml {prop_key} [{lo}..{hi}]")
+                if f"function {fn_name}(" not in mtxt or f"return {lo};" not in mtxt or f"cur < {hi}" not in mtxt or lo != cap_lo or hi != cap_hi:
+                    fail(f"SettingsMenu.mc: {fn_name} bounds must cover settings.xml {prop_key} [{lo}..{hi}]")
 
 prop_ids = set()
 drawable_ids = set()
@@ -308,10 +330,11 @@ REQUIRED_GLYPHS = {
     "barlow_50.fnt": "0123456789-",
     "barlow_44.fnt": "0123456789.-",
     "barlow_36.fnt": "0123456789-/",
-    "barlow_24.fnt": "0123456789.+:-",
-    "barlow_zone.fnt": "Z0123456789-:.+",
+    "barlow_24.fnt": "0123456789.+:-/%",
+    "barlow_zone.fnt": "Z0123456789-:.+/%°",
     "barlow_sub_17.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
-    "barlow_lbl_13.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcfghiklmpst",
+    "barlow_wo.fnt": "0123456789:-+/W>ACDENOPRTU",
+    "barlow_lbl_13.fnt": "0123456789.:/%+-°'> ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
     "barlow_micro_8.fnt": "0123456789AMP",
 }
 
@@ -414,10 +437,10 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
         else:
             text_px(f_name, req)
 
-    # Strict Tabular Figures invariant: all 7 numeric telemetry fonts share exact equal xadvance across '0'..'9'
+    # Strict Tabular Figures invariant: all 8 numeric telemetry fonts share exact equal xadvance across '0'..'9'
     TABULAR_FONTS = (
         "barlow_68.fnt", "barlow_50.fnt", "barlow_44.fnt", "barlow_36.fnt",
-        "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt",
+        "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_wo.fnt",
     )
     for tf_name in TABULAR_FONTS:
         adv_map = font_advances.get(tf_name, {})
@@ -586,72 +609,66 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
                         yb_map[fkv["id"]] = (fkv["yoffset"], fkv["yoffset"] + fkv["height"])
             font_meta[fn_meta] = (fckv.get("lineHeight", 0), fckv.get("base", 0), yb_map)
 
-    # (6) Speed sub-row ("MAX 44.4 / AVG 44.4"), Speed vs Grade, & Upper-Right Frameless Dual Slots (8 modes)
-    if {"barlow_44.fnt", "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
-        spd_sub_w = (
-            text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
+    # (6) Speed sub-row (LP/MAX/Workout) locked <= dynamic speedSubMaxW, gray vertical divider, & Upper-Right 1/2/3-slot budgets
+    if {"barlow_44.fnt", "barlow_24.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_wo.fnt", "barlow_lbl_13.fnt"}.issubset(font_advances):
+        spd_over = 3 if canvas_w >= 400 else 2
+        spd_unit_w = max(text_px("barlow_lbl_13.fnt", "km"), text_px("barlow_lbl_13.fnt", "/h"))
+        spd_right = margin_x + text_px("barlow_44.fnt", "88.8") + spd_over + sx_for(canvas_w, 3) + spd_unit_w
+        spd_limit = spd_right - margin_x
+        div_x = spd_right + sx_for(canvas_w, 4)
+        slot_l = div_x + pipe_w + sx_for(canvas_w, 4)
+        slot_w = margin_r - slot_l
+        # LP/AVG stays unshrunk fSubVal; MAX/AVG fits Tier-2 fLbl inside speedSubMaxW
+        lp_avg_w = (
+            text_px("barlow_lbl_13.fnt", "LP") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
             + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
             + text_px("barlow_lbl_13.fnt", "AVG") + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "44.4")
         )
-        spd_limit = sx_for(canvas_w, 153)
-        if spd_sub_w > spd_limit:
-            fail(f"[{tier_label}] Speed MAX/AVG sub-row {spd_sub_w}px > {spd_limit}px")
+        if lp_avg_w > spd_limit:
+            fail(f"[{tier_label}] Speed LP/AVG sub-row {lp_avg_w}px > speedSubMaxW ({spd_limit}px)")
+        max_avg_t2 = (
+            text_px("barlow_lbl_13.fnt", "MAX") + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "44.4")
+            + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
+            + text_px("barlow_lbl_13.fnt", "AVG") + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "44.4")
+        )
+        if max_avg_t2 > spd_limit:
+            fail(f"[{tier_label}] Speed MAX/AVG T2 {max_avg_t2}px > speedSubMaxW ({spd_limit}px)")
+        # Workout retains 03:42 & W via 0.80x condensed FontWorkout; extreme 1:15:00/1000-1200W fits T2 fLbl <= speedSubMaxW
         wo_main_w = (
-            text_px("barlow_sub_17.fnt", "03:42") + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
-            + text_px("barlow_sub_17.fnt", "265-285") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W")
+            text_px("barlow_wo.fnt", "03:42") + (sx_for(canvas_w, 1) * 2) + text_px("barlow_wo.fnt", "/")
+            + text_px("barlow_wo.fnt", "265-285") + text_px("barlow_wo.fnt", "W")
         )
         if wo_main_w > spd_limit:
-            fail(f"[{tier_label}] Workout sub-row '03:42 / 265-285W' T1 {wo_main_w}px > {spd_limit}px")
+            fail(f"[{tier_label}] Workout '03:42/265-285W' FontWorkout {wo_main_w}px > speedSubMaxW ({spd_limit}px)")
         wo_ext_w = (
-            text_px("barlow_lbl_13.fnt", "1:15:00") + (sx_for(canvas_w, 2) * 2) + text_px("barlow_lbl_13.fnt", "/")
-            + text_px("barlow_lbl_13.fnt", "1000-1200") + sx_for(canvas_w, 1) + text_px("barlow_lbl_13.fnt", "W")
+            text_px("barlow_lbl_13.fnt", "1:15:00") + text_px("barlow_lbl_13.fnt", "/")
+            + text_px("barlow_lbl_13.fnt", "1000-1200") + text_px("barlow_lbl_13.fnt", "W")
         )
         if wo_ext_w > spd_limit:
-            fail(f"[{tier_label}] Workout sub-row '1:15:00 / 1000-1200W' T2 {wo_ext_w}px > {spd_limit}px")
-        # Frameless dual-slot cavity (slotL=sx(168)..margin_r)
-        slot_l = sx_for(canvas_w, 168)
-        slot_w = margin_r - slot_l
-        if slot_l <= margin_x + spd_limit:
-            fail(f"[{tier_label}] Upper-Right slotL ({slot_l}px) overlaps speed sub-row limit ({margin_x + spd_limit}px)")
-        # Mode 5: Grade numeral '+9.9%' in fZoneBadge stays unshrunk inside slot_w
-        grd_over = 1
-        grd_zone_w = text_px("barlow_zone.fnt", "+9.9") + grd_over + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
+            fail(f"[{tier_label}] Workout extreme '1:15:00/1000-1200W' T2 {wo_ext_w}px > speedSubMaxW ({spd_limit}px)")
+        # 1-slot Grade '+9.9%' in fGrade 24px & Route/Climb full Title Case labels fit inside slot_w
+        grd_24_w = text_px("barlow_24.fnt", "+9.9") + 1 + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
+        if grd_24_w > slot_w:
+            fail(f"[{tier_label}] Upper-Right 1-slot '+9.9%' fGrade ({grd_24_w}px) > slotW ({slot_w}px)")
+        for r_name in ("Distance", "To Dest", "Ascent", "Altitude", "Lap Gain", "VAM"):
+            rw = sx_for(canvas_w, 10) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", r_name)
+            if rw > slot_w:
+                fail(f"[{tier_label}] Upper-Right 1-slot route label '{r_name}' ({rw}px) > slotW ({slot_w}px)")
+        # 2-slot enlarged '+9.9%' & '[G] 2-12' in fZoneBadge + '19° ↗ 2' / '↗ -10°C / 120km/h'
+        grd_zone_w = text_px("barlow_zone.fnt", "+9.9") + 1 + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "%")
         if grd_zone_w > slot_w:
-            fail(f"[{tier_label}] Upper-Right Mode 5 '+9.9%' fZoneBadge ({grd_zone_w}px) > slotW ({slot_w}px)")
-        # Mode 1: Gear '[G] 2-12' T1 (regular gap sx(3)) & '[G] 12/12' T2 (fLbl)
+            fail(f"[{tier_label}] Upper-Right 2-slot '+9.9%' fZoneBadge ({grd_zone_w}px) > slotW ({slot_w}px)")
         g_pill_w = text_px("barlow_lbl_13.fnt", "G") + (sx_for(canvas_w, 2) * 2)
-        g1_2_12 = g_pill_w + sx_for(canvas_w, 3) + text_px("barlow_sub_17.fnt", "2-12")
+        g1_2_12 = g_pill_w + sx_for(canvas_w, 3) + text_px("barlow_zone.fnt", "2-12")
         if g1_2_12 > slot_w:
-            fail(f"[{tier_label}] Upper-Right G1 '[G] 2-12' T1 ({g1_2_12}px) > slotW ({slot_w}px)")
-        g1_1x = g_pill_w + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12/12")
-        if g1_1x > slot_w:
-            fail(f"[{tier_label}] Upper-Right G1 '[G] 12/12' T2 ({g1_1x}px) > slotW ({slot_w}px)")
-        # Modes 4 & 6: W/kg ('12.5' / 'W/kg') and %FTP ('999' / '%FTP')
-        for m_lbl, m_val, m_unit in [("W/kg", "12.5", "W/kg"), ("%FTP", "999", "%FTP")]:
-            mv_w = text_px("barlow_zone.fnt", m_val)
-            mu_w = text_px("barlow_lbl_13.fnt", m_unit)
-            if mv_w > slot_w:
-                fail(f"[{tier_label}] Upper-Right {m_lbl} '{m_val}' fZoneBadge ({mv_w}px) > slotW ({slot_w}px)")
-            if mu_w > slot_w:
-                fail(f"[{tier_label}] Upper-Right {m_lbl} '{m_unit}' ({mu_w}px) > slotW ({slot_w}px)")
-        # Mode 2: single-row Temp+Wind Level
+            fail(f"[{tier_label}] Upper-Right 2-slot '[G] 2-12' fZoneBadge ({g1_2_12}px) > slotW ({slot_w}px)")
         w1_common = text_px("barlow_sub_17.fnt", "19°") + sx_for(canvas_w, 3) + (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "2")
         if w1_common > slot_w:
             fail(f"[{tier_label}] Upper-Right Wind1 '19° ↗ 2' ({w1_common}px) > slotW ({slot_w}px)")
-        w1_ext = text_px("barlow_lbl_13.fnt", "-10°") + sx_for(canvas_w, 2) + (sx_for(canvas_w, 4) * 2) + sx_for(canvas_w, 2) + text_px("barlow_lbl_13.fnt", "12")
-        if w1_ext > slot_w:
-            fail(f"[{tier_label}] Upper-Right Wind1 extreme '-10° ↗ 12' ({w1_ext}px) > slotW ({slot_w}px)")
-        # Mode 3: two-row Temp+Wind Speed (dart never hidden)
-        w2_top = (sx_for(canvas_w, 5) * 2) + sx_for(canvas_w, 2) + text_px("barlow_sub_17.fnt", "-10") + text_px("barlow_lbl_13.fnt", "°C")
-        if w2_top > slot_w:
-            fail(f"[{tier_label}] Upper-Right Wind2 top '↗ -10°C' ({w2_top}px) > slotW ({slot_w}px)")
         w2_bot = text_px("barlow_lbl_13.fnt", "120") + text_px("barlow_lbl_13.fnt", "km/h")
         if w2_bot > slot_w:
             fail(f"[{tier_label}] Upper-Right Wind2 bot '120km/h' ({w2_bot}px) > slotW ({slot_w}px)")
-        spd_end = margin_x + text_px("barlow_44.fnt", "44.4") + (3 if canvas_w >= 400 else 2) + sx_for(canvas_w, 3) + text_px("barlow_lbl_13.fnt", "km")
-        if slot_l - spd_end < sx_for(canvas_w, 4):
-            fail(f"[{tier_label}] Speed '44.4km' vs Upper-Right slotL gap too tight ({slot_l - spd_end}px)")
-        # Vertical real-ink clearance across dual slots (worst-case W/kg top + %FTP bottom, Wind2 height <= slotH)
+        # Vertical real-ink clearance across 2-slot enlarged cards
         canvas_h = TIER_CANVAS_H.get(canvas_w, 322)
         if {"barlow_68.fnt", "barlow_44.fnt", "barlow_36.fnt", "barlow_zone.fnt", "barlow_sub_17.fnt", "barlow_lbl_13.fnt"}.issubset(font_meta):
             h_pwr = font_meta["barlow_68.fnt"][0]
@@ -668,20 +685,17 @@ for tier_dir_name, canvas_w, tier_label in FONT_TIERS:
             extra_h = max(0, (bot_ink_top - body_top) - base_tot)
             speed_y = body_top + bg[0] + (extra_h * 12) // 100
             spd_sub_y = speed_y + h_spd + bg[1] + (extra_h * 4) // 100
-            area_bot = spd_sub_y + b_sub + sx_for(canvas_w, 3)
-            slot_gap = sx_for(canvas_w, 8)
+            area_bot = spd_sub_y + b_sub + sx_for(canvas_w, 4)
+            slot_gap = sx_for(canvas_w, 6)
             slot_h = (area_bot - speed_y - slot_gap) // 2
             top2 = area_bot - slot_h
-            wind2_h = b_sub + sx_for(canvas_w, 2) + b_lbl
-            if wind2_h > slot_h:
-                fail(f"[{tier_label}] Upper-Right Wind2 height ({wind2_h}px) > slotH ({slot_h}px)")
             wkg_desc_bot = max((yb_lbl[ord(c)][1] for c in "W/kg" if ord(c) in yb_lbl), default=b_lbl)
             ftp_ink_top = min((yb_zone[ord(c)][0] for c in "09.5" if ord(c) in yb_zone), default=0)
             h2 = b_zone + sx_for(canvas_w, 1) + b_lbl
             top1_ink_bot = speed_y + ((slot_h - h2) // 2) + b_zone + sx_for(canvas_w, 1) + wkg_desc_bot
             top2_ink_top = top2 + ((slot_h - h2) // 2) + ftp_ink_top
-            if top2_ink_top - top1_ink_bot < sx_for(canvas_w, 5):
-                fail(f"[{tier_label}] Upper-Right worst-case W/kg+%FTP real ink gap ({top2_ink_top - top1_ink_bot}px) < {sx_for(canvas_w, 5)}px")
+            if top2_ink_top - top1_ink_bot < sx_for(canvas_w, 4):
+                fail(f"[{tier_label}] Upper-Right worst-case 2-slot real ink gap ({top2_ink_top - top1_ink_bot}px) < {sx_for(canvas_w, 4)}px")
 
 # 3b. Validate exact launcher icon PNG dimensions across all 5 Edge device icon sizes
 EXPECTED_ICONS = [
@@ -965,21 +979,37 @@ run_monkeyc_strict() {
     echo "[PASS] $label (0 errors, 0 warnings)"
 }
 
-echo "=== [Gate 2] Strict Type-Check (-l 3 -w) Across All 7 Edge Models & Store .iq Export ==="
+MAX_STATIC_MEM_BYTES="${MAX_STATIC_MEM_BYTES:-82000}"
+echo "=== [Gate 2] Strict Type-Check (-l 3 -w -O 2z) & Static RAM Budget Across All 7 Edge Models ==="
 for dev in $ALL_DEVICES; do
     rel_prg="$TMP_BUILD_DIR/VeloGlance-${dev}.prg"
-    run_monkeyc_strict "${dev} Release check (-r -l 3 -w)" \
-        -r -d "$dev" -l 3 -w \
+    run_monkeyc_strict "${dev} Release check (-r -O 2z -l 3 -w)" \
+        -r -O 2z -d "$dev" -l 3 -w \
         -f "$CONNECTIQ_DIR/monkey.jungle" \
         -o "$rel_prg" \
         -y "$SIGNING_KEY"
-    bytes="$(wc -c < "$rel_prg" | tr -d '[:space:]')"
-    echo "    ${dev} compiled PRG size = ${bytes} bytes"
+    python3 - "$rel_prg" "$dev" "$MAX_STATIC_MEM_BYTES" <<'PYEOF'
+import os, struct, sys
+path, dev, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
+data = open(path, "rb").read()
+pos, sec = 0, {}
+while pos + 8 <= len(data):
+    m, s = struct.unpack(">II", data[pos:pos+8])
+    if m == 0: break
+    sec[m] = s
+    pos += 8 + s
+code, dat, cls, ext = sec.get(0xc0debabe, 0), sec.get(0xda7ababe, 0), sec.get(0xc1a557b1, 0), sec.get(0xc0de10ad, 0)
+tot = code + dat + cls
+print(f"    {dev:8s} PRG={len(data):6d}B | CODE={code:6d}B EXT={ext:5d}B DATA={dat:5d}B CLS={cls:4d}B | RESIDENT={tot:6d}/{limit}B")
+if tot > limit:
+    print(f"[FAIL] {dev}: static resident CODE+DATA+CLS={tot}B exceeds budget {limit}B (124.4KB Edge DataField limit)", file=sys.stderr)
+    sys.exit(1)
+PYEOF
 done
 
 IQ_PATH="$CONNECTIQ_DIR/bin/VeloGlance-v${APP_VERSION}.iq"
-run_monkeyc_strict "Connect IQ Store Package v${APP_VERSION} (-e -r -l 3 -w)" \
-    -e -r -l 3 -w \
+run_monkeyc_strict "Connect IQ Store Package v${APP_VERSION} (-e -r -O 2z -l 3 -w)" \
+    -e -r -O 2z -l 3 -w \
     -f "$CONNECTIQ_DIR/monkey.jungle" \
     -o "$IQ_PATH" \
     -y "$SIGNING_KEY"

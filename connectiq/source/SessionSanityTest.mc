@@ -207,37 +207,42 @@ module SessionSanityTest {
         var session = new TelemetrySession();
         session.clearCheckpoint();
 
-        // 1. Non-dictionary Storage value rejected safely
-        Storage.setValue("vg_ckpt_v1", "corrupt_string" as Storage.ValueType);
+        // 1. Non-Array Storage value rejected safely
+        Storage.setValue("vg_ckpt_v2", "corrupt_string" as Storage.ValueType);
         if (session.tryRestoreCheckpoint(1000, 60000, 60000)) {
             session.clearCheckpoint();
-            logger.error("Expected non-Dictionary checkpoint to return false");
+            logger.error("Expected non-Array checkpoint to return false");
             return false;
         }
 
-        // 2. Mismatched startSec & future savedTimer (> timerMs + 10000) rejected
-        Storage.setValue("vg_ckpt_v1", ({ "s" => 999, "t" => 50000 }) as Storage.ValueType);
+        // 2. Wrong version, mismatched startSec & future savedTimer (> timerMs + 10000) rejected
+        var base = [2, 999, 50000, 50000, null, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, false, 0, null];
+        Storage.setValue("vg_ckpt_v2", base as Storage.ValueType);
         if (session.tryRestoreCheckpoint(1000, 60000, 60000)) {
             session.clearCheckpoint();
             logger.error("Expected mismatched startSec checkpoint to be rejected");
             return false;
         }
-        Storage.setValue("vg_ckpt_v1", ({ "s" => 1000, "t" => 75000 }) as Storage.ValueType);
+        base[1] = 1000; base[2] = 75000;
+        Storage.setValue("vg_ckpt_v2", base as Storage.ValueType);
         if (session.tryRestoreCheckpoint(1000, 60000, 60000)) {
             session.clearCheckpoint();
             logger.error("Expected future savedTimer > timerMs+10s checkpoint to be rejected");
             return false;
         }
+        base[0] = 1; base[2] = 50000;
+        Storage.setValue("vg_ckpt_v2", base as Storage.ValueType);
+        if (session.tryRestoreCheckpoint(1000, 60000, 60000)) {
+            session.clearCheckpoint();
+            logger.error("Expected wrong schema version checkpoint to be rejected");
+            return false;
+        }
 
         // 3. All-corrupt nested field types must return false WITHOUT downgrading Lap 1 native alignment
-        var badTypes = {
-            "s" => 1000, "t" => 50000, "el" => "bad",
-            "np4" => "bad", "npc" => "bad", "npv" => "bad", "npt" => "bad",
-            "wb" => "bad", "wt" => "bad",
-            "lt" => "bad", "ld" => "bad", "la" => "bad",
-            "lps" => "bad", "lpt" => "bad", "l1" => "bad", "ll" => "bad"
-        };
-        Storage.setValue("vg_ckpt_v1", badTypes as Storage.ValueType);
+        var badTypes = [2, 1000, 50000, "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad",
+                        "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", "bad", false, 0, null];
+        Storage.setValue("vg_ckpt_v2", badTypes as Storage.ValueType);
         var ok = session.tryRestoreCheckpoint(1000, 60000, 60000);
         if (ok || !session.isLap1 || session.npVal != null) {
             session.clearCheckpoint();
@@ -246,13 +251,9 @@ module SessionSanityTest {
         }
 
         // 4. Partially corrupt lap (bad l1) with valid NP must still restore NP while preserving Lap 1 alignment
-        var partialBad = {
-            "s" => 1000, "t" => 50000, "el" => 50000,
-            "np4" => 3906250000.0d, "npc" => 1, "npv" => 250, "npt" => 50,
-            "wb" => "bad", "wt" => "bad",
-            "lt" => 0, "ld" => 0.0, "la" => 0, "lps" => 0.0d, "lpt" => 0.0d, "l1" => "bad", "ll" => 50000
-        };
-        Storage.setValue("vg_ckpt_v1", partialBad as Storage.ValueType);
+        var partialBad = [2, 1000, 50000, 50000, 3906250000.0d, 1, 250, 50, 50, null, "bad", "bad", null, null,
+                          0, 0.0, 0, 0.0d, 0.0d, "bad", 50000, null, null, null, false, 0, null];
+        Storage.setValue("vg_ckpt_v2", partialBad as Storage.ValueType);
         var partialOk = session.tryRestoreCheckpoint(1000, 60000, 60000);
         session.clearCheckpoint();
         if (!partialOk || session.npVal != 250 || !session.isLap1) {

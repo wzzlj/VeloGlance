@@ -6,6 +6,7 @@
     <font id="FontGrade24" filename="barlow_24.fnt" antialias="true"/>
     <font id="FontZoneBadge" filename="barlow_zone.fnt" antialias="true"/>
     <font id="FontSub17" filename="barlow_sub_17.fnt" antialias="true"/>
+    <font id="FontWorkout" filename="barlow_wo.fnt" antialias="true"/>
     <font id="FontLbl13" filename="barlow_lbl_13.fnt" antialias="true"/>
     <font id="FontMicro8" filename="barlow_micro_8.fnt" antialias="true"/>
 </fonts>

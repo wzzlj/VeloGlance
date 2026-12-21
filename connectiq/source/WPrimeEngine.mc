@@ -96,6 +96,7 @@ class WPrimeEngine {
         return [_wBal, _lastTimerMs, _lastElapsedMs, _wPrimeMax, isLowReserve] as Array<Object?>;
     }
 
+    (:extendedCode)
     function restoreState(wBal as Float?, lastTimerMs as Number?, savedMax as Float?, savedLow as Boolean?) as Boolean {
         if (!isEnabled || _wPrimeMax == null || wBal == null) {
             return false;

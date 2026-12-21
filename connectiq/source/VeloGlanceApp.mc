@@ -20,7 +20,9 @@ class VeloGlanceApp extends Application.AppBase {
     }
 
     function getSettingsView() as [Views] or [Views, InputDelegates] or Null {
-        return [new VeloGlanceSettingsMenu(), new VeloGlanceSettingsDelegate(_view)];
+        if (_view != null) { (_view as VeloGlanceView).setSettingsActive(true); }
+        var menu = new VeloGlanceSettingsMenu();
+        return [menu, new VeloGlanceSettingsDelegate(_view, menu)];
     }
 
     function onSettingsChanged() as Void {

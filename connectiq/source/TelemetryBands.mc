@@ -206,35 +206,7 @@ module TelemetryBands {
             var hrNum = (session.hrVal != null) ? (session.hrVal as Number).format("%d") : "--";
             var spdStr = (dispSpd != null) ? (spdNum + rm.spdCompactUnitStr) : "--";
             var hrStr = (session.hrVal != null) ? (hrNum + "bpm") : "--";
-            var slot3Str = "";
-            var s3 = session.powerSubRight;
-            if (s3 == TelemetrySession.PSUB_WPRIME && session.wPrimeEnabled && session.wPrimePct != null) {
-                slot3Str = "W'" + (session.wPrimePct as Number).format("%d") + "%";
-            } else if (s3 == TelemetrySession.PSUB_LR && session.lrLeftPct != null && session.lrRightPct != null) {
-                slot3Str = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
-            } else if (s3 == TelemetrySession.PSUB_GEAR && session.rearGearIdx != null) {
-                slot3Str = EnvironmentEngine.formatGearText(
-                    session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, "G"
-                );
-            } else if (s3 == TelemetrySession.PSUB_IF && session.intensityFactor != null) {
-                slot3Str = "IF" + (session.intensityFactor as Float).format("%.2f");
-            } else if (s3 == TelemetrySession.PSUB_TSS && session.tssVal != null) {
-                slot3Str = "TSS" + (session.tssVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.PSUB_MAX && session.maxPowerVal != null) {
-                slot3Str = "MAX" + (session.maxPowerVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.PSUB_CAL && session.caloriesVal != null) {
-                slot3Str = (session.caloriesVal as Number).format("%d") + "kcal";
-            } else if (s3 == TelemetrySession.PSUB_WKG && session.wkgVal != null) {
-                slot3Str = (session.wkgVal as Float).format("%.1f") + "W/kg";
-            } else if (s3 == TelemetrySession.PSUB_NP && session.npVal != null) {
-                slot3Str = "NP" + (session.npVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.PSUB_AP && session.avgPowerVal != null) {
-                slot3Str = "AP" + (session.avgPowerVal as Number).format("%d");
-            } else if (s3 == TelemetrySession.PSUB_LP && session.lapAvgPower != null) {
-                slot3Str = "LP" + (session.lapAvgPower as Number).format("%d");
-            } else if (s3 == TelemetrySession.PSUB_30S && session.power30s != null) {
-                slot3Str = "30s" + (session.power30s as Number).format("%d");
-            }
+            var slot3Str = (session.powerSubCount >= 3) ? MetricSlot.formatCompactText(session.powerSubRight, session, rm) : "";
             var footer = spdStr + " / " + hrStr + ((slot3Str.length() > 0) ? (" / " + slot3Str) : "");
             var fFont = rm.fSubVal;
             var fBase = rm.bSubVal;
@@ -385,7 +357,8 @@ module TelemetryBands {
     ) as Void {
         var isMaxLeft = (session.speedSubLeft == TelemetrySession.SPEED_LEFT_MAX);
         var leftLbl = isMaxLeft ? "MAX" : "LP";
-        var wLeftLbl = isMaxLeft ? rm.wMaxMicro : rm.wLpMicro;
+        var wLeftLbl = dc.getTextWidthInPixels(leftLbl, rm.fLbl);
+        var wAvgLbl = dc.getTextWidthInPixels("AVG", rm.fLbl);
         var leftSpdStr = formatSpeed(toDisplaySpeed(isMaxLeft ? session.maxSpeedKmh : session.lapAvgSpeedKmh, rm.isStatuteDist));
         var avgStr = formatSpeed(toDisplaySpeed(session.avgSpeedKmh, rm.isStatuteDist));
         var sFont = rm.fSubVal;
@@ -394,15 +367,16 @@ module TelemetryBands {
         var avgValW = dc.getTextWidthInPixels(avgStr, sFont);
         var sepGap = rm.sx(5);
         var lblGap = rm.sx(3);
-        var rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
+        var rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + wAvgLbl + lblGap + avgValW;
 
-        // Tier 1 tighten keeps standard 4-char speeds crisp in fSubVal with generous gap before Grade Sub-Slot
-        if (rowTotalW > rm.sx(150)) {
+        // Lock LP/AVG & MAX/AVG strictly within dynamic speedSubMaxW (never crosses gray vertical divider)
+        var maxSubW = rm.speedSubMaxW;
+        if (rowTotalW > maxSubW) {
             sepGap = rm.sx(2);
             lblGap = rm.sx(2);
-            rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + rm.wAvgMicro + lblGap + avgValW;
+            rowTotalW = wLeftLbl + lblGap + leftValW + (sepGap * 2) + rm.wSlashMicro + wAvgLbl + lblGap + avgValW;
         }
-        if (rowTotalW > rm.sx(153)) {
+        if (rowTotalW > maxSubW) {
             sFont = rm.fLbl;
             sBase = rm.bLbl;
             sepGap = rm.sx(2);
@@ -426,7 +400,7 @@ module TelemetryBands {
 
         dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
         dc.drawText(rx, lblY, rm.fLbl, "AVG", Graphics.TEXT_JUSTIFY_LEFT);
-        rx += rm.wAvgMicro + lblGap;
+        rx += wAvgLbl + lblGap;
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         dc.drawText(rx, rm.spdSubY, sFont, avgStr, Graphics.TEXT_JUSTIFY_LEFT);
     }

@@ -347,19 +347,9 @@ module SpeedSanityTest {
         return true;
     }
 
-    function isMip64Channel(ch as Number) as Boolean {
-        return (ch == 0x00 || ch == 0x55 || ch == 0xAA || ch == 0xFF);
-    }
-
-    function isMip64Color(c as Number) as Boolean {
-        return isMip64Channel((c >> 16) & 0xFF) &&
-               isMip64Channel((c >> 8) & 0xFF) &&
-               isMip64Channel(c & 0xFF);
-    }
-
     (:test)
     function testExtremeGlancePaletteFontsAndLap1State(logger as Test.Logger) as Boolean {
-        // 1. Verify pure 64-color MIP grid invariant across Day & Night palettes (eliminates self-confirming off-grid constants)
+        // 1. Verify pure 64-color MIP grid invariant across Day & Night palettes (inlined to keep helpers out of Release PRG)
         if (LayoutMetrics.DAY_BG != 0xFFFFFF || LayoutMetrics.DAY_FG != 0x000000 ||
             LayoutMetrics.DAY_BAR_BG != 0x000000 || LayoutMetrics.W4_BG != 0xFF0000 ||
             LayoutMetrics.HR_Z5_BG != 0xFF0000 || LayoutMetrics.W4_BG == LayoutMetrics.DAY_ZONE_COLORS[5]) {
@@ -372,20 +362,32 @@ module SpeedSanityTest {
             return false;
         }
         for (var i = 0; i < 7; i += 1) {
-            if (!isMip64Color(LayoutMetrics.DAY_ZONE_COLORS[i]) || !isMip64Color(LayoutMetrics.NIGHT_ZONE_COLORS[i])) {
+            var dc = LayoutMetrics.DAY_ZONE_COLORS[i];
+            var nc = LayoutMetrics.NIGHT_ZONE_COLORS[i];
+            if ((((dc >> 16) & 0xFF) % 0x55) != 0 || (((dc >> 8) & 0xFF) % 0x55) != 0 || ((dc & 0xFF) % 0x55) != 0 ||
+                (((nc >> 16) & 0xFF) % 0x55) != 0 || (((nc >> 8) & 0xFF) % 0x55) != 0 || ((nc & 0xFF) % 0x55) != 0) {
                 logger.error("Power zone color off 64-color MIP grid at index " + i);
                 return false;
             }
         }
         for (var j = 0; j < 5; j += 1) {
-            if (!isMip64Color(LayoutMetrics.HR_ZONE_COLORS[j]) || !isMip64Color(LayoutMetrics.NIGHT_HR_ZONE_COLORS[j])) {
+            var hd = LayoutMetrics.HR_ZONE_COLORS[j];
+            var hn = LayoutMetrics.NIGHT_HR_ZONE_COLORS[j];
+            if ((((hd >> 16) & 0xFF) % 0x55) != 0 || (((hd >> 8) & 0xFF) % 0x55) != 0 || ((hd & 0xFF) % 0x55) != 0 ||
+                (((hn >> 16) & 0xFF) % 0x55) != 0 || (((hn >> 8) & 0xFF) % 0x55) != 0 || ((hn & 0xFF) % 0x55) != 0) {
                 logger.error("HR zone color off 64-color MIP grid at index " + j);
                 return false;
             }
         }
-        if (!isMip64Color(LayoutMetrics.DAY_SPD_BAR_BASE) || !isMip64Color(LayoutMetrics.NIGHT_SPD_BAR_BASE) ||
-            !isMip64Color(LayoutMetrics.DAY_GRADE_MOD) || !isMip64Color(LayoutMetrics.DAY_GRADE_EXTR) ||
-            LayoutMetrics.DAY_ZONE_COLORS[2] != 0x00AA00 || LayoutMetrics.HR_ZONE_COLORS[2] != 0x00AA00 ||
+        var sc = [LayoutMetrics.DAY_SPD_BAR_BASE, LayoutMetrics.NIGHT_SPD_BAR_BASE, LayoutMetrics.DAY_GRADE_MOD, LayoutMetrics.DAY_GRADE_EXTR];
+        for (var k = 0; k < sc.size(); k += 1) {
+            var cv = sc[k];
+            if ((((cv >> 16) & 0xFF) % 0x55) != 0 || (((cv >> 8) & 0xFF) % 0x55) != 0 || ((cv & 0xFF) % 0x55) != 0) {
+                logger.error("Speed/grade color off 64-color MIP grid at " + k);
+                return false;
+            }
+        }
+        if (LayoutMetrics.DAY_ZONE_COLORS[2] != 0x00AA00 || LayoutMetrics.HR_ZONE_COLORS[2] != 0x00AA00 ||
             LayoutMetrics.DAY_GRADE_MOD != 0x00AA00) {
             logger.error("Expected vivid 64-color MIP Z3 emerald green 0x00AA00 and valid speed/grade colors");
             return false;
@@ -697,12 +699,12 @@ module SpeedSanityTest {
             logger.error("Expected readNativeProfileStrings() to return live FTP, power zone & weight summaries");
             return false;
         }
-        if (VeloGlanceSettingsMenu.nextInCycle(3, VeloGlanceSettingsMenu.WIN_CHOICES) != 1 ||
-            VeloGlanceSettingsMenu.nextInCycle(1, VeloGlanceSettingsMenu.WIN_CHOICES) != 10 ||
-            VeloGlanceSettingsMenu.nextInCycle(10, VeloGlanceSettingsMenu.WIN_CHOICES) != 30 ||
-            VeloGlanceSettingsMenu.nextInCycle(30, VeloGlanceSettingsMenu.WIN_CHOICES) != 3 ||
-            VeloGlanceSettingsMenu.nextInCycle(250, VeloGlanceSettingsMenu.CP_CHOICES) != 260) {
-            logger.error("Unexpected VeloGlanceSettingsMenu.nextInCycle behavior");
+        if (VeloGlanceSettingsMenu.nextWindow(3) != 1 ||
+            VeloGlanceSettingsMenu.nextWindow(1) != 10 ||
+            VeloGlanceSettingsMenu.nextWindow(10) != 30 ||
+            VeloGlanceSettingsMenu.nextWindow(30) != 3 ||
+            VeloGlanceSettingsMenu.nextCp(250) != 260) {
+            logger.error("Unexpected VeloGlanceSettingsMenu stepper behavior");
             return false;
         }
         logger.debug("Garmin native FTP/power zones VM probe & SettingsMenu helpers passed: " + prof[0] + " / " + prof[1]);
@@ -744,26 +746,26 @@ module SpeedSanityTest {
     function testV251LegacyMigrationAndLocalizedSourceTags(logger as Test.Logger) as Boolean {
         var origVer = TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0);
         var origOld = TelemetrySession.coerceNumberProp(Properties.getValue("powerSubSlot"), -1);
-        var origMid = TelemetrySession.resolveBoundedProp("powerSubMid", TelemetrySession.PSUB_LP, 0, 11);
+        var origMid = TelemetrySession.resolveMetricProp("powerSubMid", MetricSlot.METRIC_LP);
         var ok = true;
         var err = "";
 
-        // 1. v2.5.1 upgrade with powerSubSlot=1 (30s) -> migrates powerSubMid to PSUB_30S & commits settingsVersion=2
+        // 1. v2.5.1 upgrade with powerSubSlot=1 (30s) -> migrates powerSubMid to METRIC_30S & commits settingsVersion=3
         Properties.setValue("settingsVersion", 0);
         Properties.setValue("powerSubSlot", 1);
-        Properties.setValue("powerSubMid", TelemetrySession.PSUB_LP);
+        Properties.setValue("powerSubMid", MetricSlot.METRIC_LP);
         var s = new TelemetrySession();
-        if (s.powerSubMid != TelemetrySession.PSUB_30S || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 2) {
-            ok = false; err = "Expected v2.5.1 powerSubSlot=1 to migrate powerSubMid=PSUB_30S & commit settingsVersion=2";
+        if (s.powerSubMid != MetricSlot.METRIC_30S || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 3) {
+            ok = false; err = "Expected v2.5.1 powerSubSlot=1 to migrate powerSubMid=METRIC_30S & commit settingsVersion=3";
         }
-        // 2. Fresh install (powerSubSlot=-1) -> preserves default LP & commits settingsVersion=2 cleanly
+        // 2. Fresh install (powerSubSlot=-1) -> preserves default LP & commits settingsVersion=3 cleanly
         if (ok) {
             Properties.setValue("settingsVersion", 0);
             Properties.setValue("powerSubSlot", -1);
-            Properties.setValue("powerSubMid", TelemetrySession.PSUB_LP);
+            Properties.setValue("powerSubMid", MetricSlot.METRIC_LP);
             var sFresh = new TelemetrySession();
-            if (sFresh.powerSubMid != TelemetrySession.PSUB_LP || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 2) {
-                ok = false; err = "Expected fresh install to keep PSUB_LP & commit settingsVersion=2";
+            if (sFresh.powerSubMid != MetricSlot.METRIC_LP || TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 3) {
+                ok = false; err = "Expected fresh install to keep METRIC_LP & commit settingsVersion=3";
             }
         }
         // 3. Localized source tags eliminate English overwrite on zhs/zht devices

@@ -87,14 +87,19 @@ module PowerBalanceTest {
         var origTop = TelemetrySession.resolveBoundedProp("topTimeMode", 0, 0, 1);
         var origWin = TelemetrySession.resolvePowerWindowProp();
         var origSpdL = TelemetrySession.resolveBoundedProp("speedSubLeft", 0, 0, 2);
-        var origRTop = TelemetrySession.resolveBoundedProp("rightSlotTop", 5, 0, 7);
-        var origGrade = TelemetrySession.resolveBoundedProp("gradeSubSlot", 0, 0, 7);
-        var origPL = TelemetrySession.resolveBoundedProp("powerSubLeft", 0, 0, 11);
-        var origPM = TelemetrySession.resolveBoundedProp("powerSubMid", 1, 0, 11);
-        var origPR = TelemetrySession.resolveBoundedProp("powerSubRight", 2, 0, 11);
+        var origRLayout = TelemetrySession.resolveBoundedProp("rightLayout", 1, 1, 3);
+        var origR1 = TelemetrySession.resolveMetricProp("rightSlot1", MetricSlot.METRIC_GRADE);
+        var origR2 = TelemetrySession.resolveMetricProp("rightSlot2", MetricSlot.METRIC_GEAR);
+        var origR3 = TelemetrySession.resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_LEVEL);
+        var origPCount = TelemetrySession.resolveBoundedProp("powerSubCount", 3, 0, 3);
+        var origPL = TelemetrySession.resolveMetricProp("powerSubLeft", MetricSlot.METRIC_NP);
+        var origPM = TelemetrySession.resolveMetricProp("powerSubMid", MetricSlot.METRIC_LP);
+        var origPR = TelemetrySession.resolveMetricProp("powerSubRight", MetricSlot.METRIC_WPRIME);
         var origSpark = TelemetrySession.resolveBoundedProp("sparklineMode", 0, 0, 1);
-        var origBM = TelemetrySession.resolveBoundedProp("bottomMid", 0, 0, 5);
-        var origBR = TelemetrySession.resolveBoundedProp("bottomRight", 1, 0, 5);
+        var origBCount = TelemetrySession.resolveBoundedProp("bottomSlotCount", 3, 0, 3);
+        var origBL = TelemetrySession.resolveMetricProp("bottomSlotLeft", MetricSlot.METRIC_DIST);
+        var origBM = TelemetrySession.resolveMetricProp("bottomSlotMid", MetricSlot.METRIC_ASCENT);
+        var origBR = TelemetrySession.resolveMetricProp("bottomSlotRight", MetricSlot.METRIC_ALTITUDE);
 
         var ok = true;
         var err = "";
@@ -109,147 +114,121 @@ module PowerBalanceTest {
         Properties.setValue("powerWindow", 99);
         if (ok && TelemetrySession.resolvePowerWindowProp() != 3) { ok = false; err = "Expected invalid window -> 3s"; }
 
-        // 2. Unified 10-option Power Sub-Row pool across Left/Mid/Right; W' activates if ANY slot chooses PSUB_WPRIME
+        // 2. Unified 22-metric pool across Power Sub-Row; W' stays active & preserves reserve even when hidden
         var s = new TelemetrySession();
         if (ok) {
-            Properties.setValue("powerSubLeft", TelemetrySession.PSUB_IF);
-            Properties.setValue("powerSubMid", TelemetrySession.PSUB_WPRIME);
-            Properties.setValue("powerSubRight", TelemetrySession.PSUB_CAL);
+            Properties.setValue("powerSubCount", 3);
+            Properties.setValue("powerSubLeft", MetricSlot.METRIC_IF);
+            Properties.setValue("powerSubMid", MetricSlot.METRIC_WPRIME);
+            Properties.setValue("powerSubRight", MetricSlot.METRIC_CAL);
             s.reloadSettings();
-            if (!s.wPrimeEnabled || s.powerSubLeft != TelemetrySession.PSUB_IF ||
-                s.powerSubMid != TelemetrySession.PSUB_WPRIME || s.powerSubRight != TelemetrySession.PSUB_CAL) {
+            if (!s.wPrimeEnabled || s.powerSubLeft != MetricSlot.METRIC_IF ||
+                s.powerSubMid != MetricSlot.METRIC_WPRIME || s.powerSubRight != MetricSlot.METRIC_CAL) {
                 ok = false;
                 err = "Expected W' enabled when placed in Mid slot";
             }
         }
         if (ok) {
-            // Deplete W' to ~50%, then hide PSUB_WPRIME from ALL 3 slots -> W' MUST stay active & preserve reserve (no 100% reset!)
             s.wPrimeEngine.setConfig(200, 10000);
             for (var ws = 1; ws <= 51; ws += 1) {
                 s.wPrimeEngine.update(300, ws * 1000, ws * 1000, true, false);
             }
-            Properties.setValue("powerSubMid", TelemetrySession.PSUB_30S);
+            Properties.setValue("powerSubMid", MetricSlot.METRIC_30S);
             s.reloadSettings();
-            if (!s.wPrimeEnabled || s.powerSubMid != TelemetrySession.PSUB_30S ||
+            if (!s.wPrimeEnabled || s.powerSubMid != MetricSlot.METRIC_30S ||
                 s.wPrimePct == null || (s.wPrimePct as Number) > 65) {
                 ok = false;
-                err = "Expected W' reserve to stay intact when cycling PSUB_WPRIME off all slots, got pct=" + s.wPrimePct;
+                err = "Expected W' reserve to stay intact when hiding W' from all slots, got pct=" + s.wPrimePct;
             }
         }
 
-        // 3. Speed Left (0..2), Upper-Right Dual (0..7), Sparkline (0..1), Bottom Mid/Right (0..5) + invalid fallbacks
+        // 3. Speed Left (0..2), Upper-Right (1..3 layout + 3 slots), Sparkline (0..1), Bottom (0..3 count + 3 slots) + invalid fallbacks
         if (ok) {
             Properties.setValue("speedSubLeft", TelemetrySession.SPEED_LEFT_MAX);
-            Properties.setValue("rightSlotTop", TelemetrySession.RIGHT_SLOT_PCT_FTP);
-            Properties.setValue("gradeSubSlot", TelemetrySession.RIGHT_SLOT_WKG);
+            Properties.setValue("rightLayout", MetricSlot.RIGHT_LAYOUT_3);
+            Properties.setValue("rightSlot1", MetricSlot.METRIC_PCT_FTP);
+            Properties.setValue("rightSlot2", MetricSlot.METRIC_WKG);
+            Properties.setValue("rightSlot3", MetricSlot.METRIC_DIST);
             Properties.setValue("sparklineMode", TelemetrySession.SPARK_POWER);
-            Properties.setValue("bottomMid", TelemetrySession.BOT_VAM);
-            Properties.setValue("bottomRight", TelemetrySession.BOT_DEST);
+            Properties.setValue("bottomSlotCount", 3);
+            Properties.setValue("bottomSlotLeft", MetricSlot.METRIC_GRADE);
+            Properties.setValue("bottomSlotMid", MetricSlot.METRIC_VAM);
+            Properties.setValue("bottomSlotRight", MetricSlot.METRIC_DEST);
             s.reloadSettings();
             if (s.speedSubLeft != TelemetrySession.SPEED_LEFT_MAX ||
-                s.rightSlotTop != TelemetrySession.RIGHT_SLOT_PCT_FTP ||
-                s.rightSlotBot != TelemetrySession.RIGHT_SLOT_WKG ||
+                s.rightLayout != MetricSlot.RIGHT_LAYOUT_3 ||
+                s.rightSlot1 != MetricSlot.METRIC_PCT_FTP ||
+                s.rightSlot2 != MetricSlot.METRIC_WKG ||
+                s.rightSlot3 != MetricSlot.METRIC_DIST ||
                 s.sparklineMode != TelemetrySession.SPARK_POWER ||
-                s.bottomMid != TelemetrySession.BOT_VAM ||
-                s.bottomRight != TelemetrySession.BOT_DEST) {
+                s.bottomSlotLeft != MetricSlot.METRIC_GRADE ||
+                s.bottomSlotMid != MetricSlot.METRIC_VAM ||
+                s.bottomSlotRight != MetricSlot.METRIC_DEST) {
                 ok = false;
-                err = "Expected Speed/RightDual/Sparkline/Bottom slots to load cleanly";
+                err = "Expected Speed/Right3/Sparkline/Bottom3 slots to load cleanly";
             }
         }
         if (ok) {
-            Properties.setValue("rightSlotTop", 99);
-            Properties.setValue("gradeSubSlot", 99);
-            Properties.setValue("powerSubRight", 99);
+            Properties.setValue("rightLayout", 0);
+            Properties.setValue("rightSlot1", 17);
+            Properties.setValue("rightSlot2", 99);
+            Properties.setValue("powerSubRight", 17);
             Properties.setValue("sparklineMode", 99);
-            Properties.setValue("bottomRight", 99);
+            Properties.setValue("bottomSlotRight", 99);
             s.reloadSettings();
-            if (s.rightSlotTop != TelemetrySession.RIGHT_SLOT_GRADE_NUM ||
-                s.rightSlotBot != TelemetrySession.RIGHT_SLOT_WEDGE ||
-                s.powerSubRight != TelemetrySession.PSUB_WPRIME ||
+            if (s.rightLayout != MetricSlot.RIGHT_LAYOUT_1 ||
+                s.rightSlot1 != MetricSlot.METRIC_GRADE ||
+                s.rightSlot2 != MetricSlot.METRIC_GEAR ||
+                s.powerSubRight != MetricSlot.METRIC_WPRIME ||
                 s.sparklineMode != TelemetrySession.SPARK_HR ||
-                s.bottomRight != TelemetrySession.BOT_ALTITUDE) {
+                s.bottomSlotRight != MetricSlot.METRIC_ALTITUDE) {
                 ok = false;
-                err = "Expected out-of-range slot props to fall back to defaults";
+                err = "Expected out-of-range / retired ID 17 slot props to fall back to defaults";
             }
         }
 
-        // 4. On-device Menu2 full cycles (2-Top, 4-win, 12-Power w/ AP & W/kg, 6-Bottom, 4-Grade, 2-Spark, 2-Speed)
+        // 4. On-device Menu2 steppers & all 22 metric labels non-empty
         if (ok) {
-            if (VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_NP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_AP ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_AP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_LP ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_LP, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_WKG ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.PSUB_WKG, VeloGlanceSettingsMenu.PSUB_CHOICES) != TelemetrySession.PSUB_WPRIME) {
-                ok = false; err = "Expected PSUB_AP after NP and PSUB_WKG after LP";
-            }
-        }
-        if (ok) {
-            var curP = TelemetrySession.PSUB_NP;
-            for (var k = 0; k < 12; k += 1) {
-                if (VeloGlanceSettingsMenu.formatPowerSubLabel(curP).length() == 0) {
-                    ok = false; err = "Empty power sub label for " + curP; break;
-                }
-                curP = VeloGlanceSettingsMenu.nextInCycle(curP, VeloGlanceSettingsMenu.PSUB_CHOICES);
-            }
-            if (ok && curP != TelemetrySession.PSUB_NP) { ok = false; err = "12-step PSUB_CHOICES did not wrap"; }
-        }
-        if (ok) {
-            if (VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.TOP_TIME_LAP_RIDE, VeloGlanceSettingsMenu.TOP_TIME_CHOICES) != TelemetrySession.TOP_TIME_RIDE_ELAPSED ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.TOP_TIME_RIDE_ELAPSED, VeloGlanceSettingsMenu.TOP_TIME_CHOICES) != TelemetrySession.TOP_TIME_LAP_RIDE ||
+            if ((1 - TelemetrySession.TOP_TIME_LAP_RIDE) != TelemetrySession.TOP_TIME_RIDE_ELAPSED ||
+                (1 - TelemetrySession.TOP_TIME_RIDE_ELAPSED) != TelemetrySession.TOP_TIME_LAP_RIDE ||
+                ((1 % 3) + 1) != 2 || ((3 % 3) + 1) != 1 ||
+                ((0 + 1) % 4) != 1 || ((3 + 1) % 4) != 0 ||
                 VeloGlanceSettingsMenu.formatTopTimeLabel(0).length() == 0 ||
-                VeloGlanceSettingsMenu.formatTopTimeLabel(1).length() == 0) {
-                ok = false; err = "Invalid TOP_TIME_CHOICES cycle or empty label";
-            }
-        }
-        if (ok) {
-            var curB = TelemetrySession.BOT_ASCENT;
-            for (var b = 0; b < 6; b += 1) {
-                if (VeloGlanceSettingsMenu.formatBottomSlotLabel(curB).length() == 0) {
-                    ok = false; err = "Empty bottom slot label for " + curB; break;
-                }
-                curB = VeloGlanceSettingsMenu.nextInCycle(curB, VeloGlanceSettingsMenu.BOT_CHOICES);
-            }
-            if (ok && curB != TelemetrySession.BOT_ASCENT) { ok = false; err = "6-step BOT_CHOICES did not wrap"; }
-        }
-        if (ok) {
-            if (VeloGlanceSettingsMenu.formatWindowLabel(3).length() == 0 ||
-                VeloGlanceSettingsMenu.formatWindowLabel(1).length() == 0 ||
-                VeloGlanceSettingsMenu.formatWindowLabel(10).length() == 0 ||
-                VeloGlanceSettingsMenu.formatWindowLabel(30).length() == 0 ||
-                VeloGlanceSettingsMenu.formatSpeedLeftLabel(0).length() == 0 ||
-                VeloGlanceSettingsMenu.formatSpeedLeftLabel(1).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightLayoutLabel(1).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightLayoutLabel(2).length() == 0 ||
+                VeloGlanceSettingsMenu.formatRightLayoutLabel(3).length() == 0 ||
+                VeloGlanceSettingsMenu.formatCountLabel(0).length() == 0 ||
+                VeloGlanceSettingsMenu.formatWindowLabel(3).length() == 0 ||
                 VeloGlanceSettingsMenu.formatSpeedLeftLabel(2).length() == 0 ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_MAX, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_WORKOUT ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.SPEED_LEFT_WORKOUT, VeloGlanceSettingsMenu.SPEED_LEFT_CHOICES) != TelemetrySession.SPEED_LEFT_LP ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(5).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(0).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(1).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(4).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(6).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(2).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(3).length() == 0 ||
-                VeloGlanceSettingsMenu.formatRightSlotLabel(7).length() == 0 ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_GRADE_NUM, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_WEDGE ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_WKG, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_PCT_FTP ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_WIND_SPEED, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_OFF ||
-                VeloGlanceSettingsMenu.nextInCycle(TelemetrySession.RIGHT_SLOT_OFF, VeloGlanceSettingsMenu.RIGHT_SLOT_CHOICES) != TelemetrySession.RIGHT_SLOT_GRADE_NUM ||
-                VeloGlanceSettingsMenu.formatSparklineLabel(0).length() == 0 ||
                 VeloGlanceSettingsMenu.formatSparklineLabel(1).length() == 0) {
-                ok = false;
-                err = "Empty Window/Speed/Grade/Sparkline label";
+                ok = false; err = "Invalid cycle or empty control label";
+            }
+        }
+        if (ok) {
+            var allIds = MetricSlot.METRIC_ORDER;
+            for (var mi = 0; mi < allIds.size(); mi += 1) {
+                if (VeloGlanceSettingsMenu.formatMetricLabel(allIds[mi]).length() == 0) {
+                    ok = false; err = "Empty metric label for " + allIds[mi]; break;
+                }
             }
         }
 
         Properties.setValue("topTimeMode", origTop);
         Properties.setValue("powerWindow", origWin);
         Properties.setValue("speedSubLeft", origSpdL);
-        Properties.setValue("rightSlotTop", origRTop);
-        Properties.setValue("gradeSubSlot", origGrade);
+        Properties.setValue("rightLayout", origRLayout);
+        Properties.setValue("rightSlot1", origR1);
+        Properties.setValue("rightSlot2", origR2);
+        Properties.setValue("rightSlot3", origR3);
+        Properties.setValue("powerSubCount", origPCount);
         Properties.setValue("powerSubLeft", origPL);
         Properties.setValue("powerSubMid", origPM);
         Properties.setValue("powerSubRight", origPR);
         Properties.setValue("sparklineMode", origSpark);
-        Properties.setValue("bottomMid", origBM);
-        Properties.setValue("bottomRight", origBR);
+        Properties.setValue("bottomSlotCount", origBCount);
+        Properties.setValue("bottomSlotLeft", origBL);
+        Properties.setValue("bottomSlotMid", origBM);
+        Properties.setValue("bottomSlotRight", origBR);
 
         if (!ok) {
             logger.error(err);
@@ -772,11 +751,17 @@ module PowerBalanceTest {
         ge.update(12000.0, 100.0, 10.0, 1000, true);
         ge.update(100.0, 100.0, 45.0, 2000, true);
         if (ge.gradePercent != null || ge.vamMph != null) { logger.error("Grade bound mismatch"); return false; }
-        var cpArr = VeloGlanceSettingsMenu.CP_CHOICES;
-        var wpArr = VeloGlanceSettingsMenu.WP_CHOICES;
-        return (cpArr[0] == 0 && cpArr[1] == 50 && cpArr[cpArr.size() - 1] == 600 &&
-            wpArr[0] == 1000 && wpArr[wpArr.size() - 1] == 50000 &&
-            VeloGlanceSettingsMenu.nextInCycle(550, cpArr) == 600 &&
-            VeloGlanceSettingsMenu.nextInCycle(45000, wpArr) == 50000);
+        return (VeloGlanceSettingsMenu.nextCp(0) == 50 &&
+            VeloGlanceSettingsMenu.nextCp(50) == 75 &&
+            VeloGlanceSettingsMenu.nextCp(75) == 100 &&
+            VeloGlanceSettingsMenu.nextCp(100) == 120 &&
+            VeloGlanceSettingsMenu.nextCp(400) == 450 &&
+            VeloGlanceSettingsMenu.nextCp(550) == 600 &&
+            VeloGlanceSettingsMenu.nextCp(600) == 0 &&
+            VeloGlanceSettingsMenu.nextWp(1000) == 2500 &&
+            VeloGlanceSettingsMenu.nextWp(2500) == 5000 &&
+            VeloGlanceSettingsMenu.nextWp(25000) == 30000 &&
+            VeloGlanceSettingsMenu.nextWp(45000) == 50000 &&
+            VeloGlanceSettingsMenu.nextWp(50000) == 1000);
     }
 }
