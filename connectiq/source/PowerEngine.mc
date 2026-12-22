@@ -66,6 +66,7 @@ class PowerEngine {
     // Validates and installs Garmin native cycling power zone thresholds:
     // Garmin returns 8-element [minZ1, maxZ1, maxZ2, maxZ3, maxZ4, maxZ5, maxZ6, maxZ7] (e.g. [0,110,150,180,210,240,300,4000]).
     // Also gracefully supports 5-zone or 6-zone custom arrays where trailing open caps are >= 3500W.
+    (:extendedCode)
     function setCustomPowerZones(rawZones as Array<Number>?) as Boolean {
         var parsed = parseGarminPowerZones(rawZones);
         if (parsed == null) {
@@ -169,6 +170,7 @@ class PowerEngine {
             : 0;
     }
 
+    (:extendedCode)
     function setConfig(ftp as Number?, windowSec as Number) as Void {
         _ftp = (ftp != null && ftp > 0) ? ftp.toFloat() : null;
         if (!_hasCustomZones) {
@@ -179,7 +181,7 @@ class PowerEngine {
             _windowSec = newWin;
             windowLabel = resolveWindowLabel(_windowSec);
             // Only hot-recompute from _buf30 when live recording power is active (never resurrect stale power during dropout/pause)
-            if (_hasLivePower && !_wasPaused && _cnt30 > 0) {
+            if (_hasLivePower && !_wasPaused && _validSince > 0 && _cnt30 > 0) {
                 if (_windowSec == 1) {
                     displayPower = computeTailMean30(1);
                 } else if (_windowSec == 3) {
@@ -203,6 +205,7 @@ class PowerEngine {
 
     function resetShortWindow() as Void {
         _hasLivePower = false;
+        power30s = null;
         _validSince = 0;
         displayPower = null;
         power3s = null;
@@ -217,6 +220,7 @@ class PowerEngine {
         power30s = null;
     }
 
+    (:extendedCode)
     function resetAll() as Void {
         resetShortWindow();
         resetRolling30();
@@ -490,7 +494,7 @@ class PowerEngine {
         if (!_hasLivePower) {
             return null;
         }
-        if (_cnt30 > 0 && !_wasPaused) {
+        if (_validSince > 0 && _cnt30 > 0 && !_wasPaused) {
             var n10 = (_validSince > 0 && _validSince < 10) ? _validSince : 10;
             return computeTailMean30(n10);
         }
@@ -508,7 +512,7 @@ class PowerEngine {
         if (zoneIdx == 1) {
             outBounds[0] = 0;
             if (_zoneMaxW[0] < 3500.0) {
-                outBounds[1] = Math.round(_zoneMaxW[0]).toNumber();
+                outBounds[1] = _zoneMaxW[0].toNumber();
             }
             return true;
         }
@@ -516,9 +520,10 @@ class PowerEngine {
         if (prevMax >= 3500.0) {
             return false;
         }
-        outBounds[0] = Math.round(prevMax).toNumber();
+        outBounds[0] = prevMax.toNumber() + 1;
         if (zoneIdx <= 6 && _zoneMaxW[zoneIdx - 1] < 3500.0) {
-            outBounds[1] = Math.round(_zoneMaxW[zoneIdx - 1]).toNumber();
+            outBounds[1] = _zoneMaxW[zoneIdx - 1].toNumber();
+            if ((outBounds[1] as Number) < (outBounds[0] as Number)) { return false; }
         }
         return true;
     }
@@ -558,6 +563,7 @@ class PowerEngine {
         _hasLivePower = true;
         displayPower = watts;
         power3s = watts;
+        power30s = watts;
         if (watts > 0 && (_hasCustomZones || _ftp != null)) {
             currentZone = resolveZoneWithHysteresis(watts.toFloat(), currentZone);
             power3sZone = resolveZoneRaw(watts.toFloat());

@@ -84,7 +84,26 @@ module MetricSlot {
     }
 
     (:extendedCode)
-    function migrateV2ToV3() as Void {
+    function storeNumber(key as String, value as Number) as Boolean {
+        Properties.setValue(key, value);
+        var stored = Properties.getValue(key);
+        return stored instanceof Number && stored == value;
+    }
+
+    (:extendedCode)
+    function ensureSchema(version as Number) as Boolean {
+        try {
+            var ver = TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0);
+            if (ver >= version) { return true; }
+            if (ver < 2 && TelemetrySession.coerceNumberProp(Properties.getValue("powerSubSlot"), -1) == 1 &&
+                TelemetrySession.coerceNumberProp(Properties.getValue("powerSubMid"), METRIC_LP) == METRIC_LP &&
+                !storeNumber("powerSubMid", METRIC_30S)) { return false; }
+            return migrateV2ToV3() && storeNumber("settingsVersion", version);
+        } catch (e) { return false; }
+    }
+
+    (:extendedCode)
+    function migrateV2ToV3() as Boolean {
         try {
             var mTop = mapLegacyRightSlot(TelemetrySession.coerceNumberProp(Properties.getValue("rightSlotTop"), 5));
             var mBot = mapLegacyRightSlot(TelemetrySession.coerceNumberProp(Properties.getValue("gradeSubSlot"), 0));
@@ -93,20 +112,21 @@ module MetricSlot {
             if (mTop >= 0 && mBot >= 0 && !(mTop == METRIC_GRADE && mBot == METRIC_GRADE)) {
                 rLayout = RIGHT_LAYOUT_2;
                 r1 = mTop;
-                Properties.setValue("rightSlot2", mBot);
+                if (!storeNumber("rightSlot2", mBot)) { return false; }
             } else if (mTop >= 0) {
                 r1 = mTop;
             } else if (mBot >= 0) {
                 r1 = mBot;
             }
-            Properties.setValue("rightLayout", rLayout);
-            Properties.setValue("rightSlot1", r1);
-            Properties.setValue("bottomSlotCount", 3);
-            Properties.setValue("bottomSlotLeft", METRIC_DIST);
-            Properties.setValue("bottomSlotMid", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomMid"), 0)));
-            Properties.setValue("bottomSlotRight", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomRight"), 1)));
-            Properties.setValue("powerSubCount", 3);
-        } catch (e) {}
+            if (!storeNumber("rightLayout", rLayout)) { return false; }
+            if (!storeNumber("rightSlot1", r1)) { return false; }
+            if (!storeNumber("bottomSlotCount", 3)) { return false; }
+            if (!storeNumber("bottomSlotLeft", METRIC_DIST)) { return false; }
+            if (!storeNumber("bottomSlotMid", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomMid"), 0)))) { return false; }
+            if (!storeNumber("bottomSlotRight", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomRight"), 1)))) { return false; }
+            if (!storeNumber("powerSubCount", 3)) { return false; }
+            return true;
+        } catch (e) { return false; }
     }
 
     function formatDistNum(distKm as Float?, isStatute as Boolean) as String {
@@ -475,6 +495,11 @@ module MetricSlot {
             totalW = measurePipedRow(dc, count, session, rm, vFont, lblGap, sufGap, padW, sepGap, pipeW);
         }
 
+        if (totalW > maxRowW && count == 3 && _s0[4] == METRIC_VAM && _s1[4] == METRIC_VAM && _s2[4] == METRIC_VAM) {
+            // Only repeated VAM shares a unit; fillCompact resets each descriptor next frame.
+            _s0[3] = ""; _s1[3] = "";
+            totalW = measurePipedRow(dc, count, session, rm, vFont, lblGap, sufGap, padW, sepGap, pipeW);
+        }
         var y = rowY + ((rm.bSubVal - vBase) / 2);
         var lblY = y + vBase - rm.bLbl;
         var cx = rm.centerX - (totalW / 2);

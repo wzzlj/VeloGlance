@@ -25,6 +25,7 @@ members:
   UpperRightRenderer.mc: 无状态右上区几何真源与 2/3 栏渲染模块，绘制灰竖线、复用 MetricSlot 的 2 栏放大双槽与 3 栏紧凑三槽（无坡度图）
   TelemetryBands.mc: 无状态带级渲染模块，绘制顶栏、主速度与对齐 speedSubMaxW 的 LP/MAX 副行、心率踏频与高度自适应紧凑分屏布局
   SpeedSanityTest.mc: 核心算法回归测试模块，包含 16 项引擎、佳明原生 FTP/自定义功率区、6 区时间累计、顶栏拆分、旧版迁移与三语同步、纯 64 色不变量与单位换算测试
+  RideRegressionTest.mc: 骑行时序、信号缺失与分区回归
   SessionSanityTest.mc: 会话与多机型回归测试模块，包含 19 项计圈防飙速、Zwift 堆叠条、E3 心率环缓、Garmin 闭区间心率、持久化容错、真实字高锚点与 4 档 ClimbPro/420x60 布局测试
   PowerBalanceTest.mc: 多槽位、气象、波形缓冲与终审回归测试模块，包含 16 项双边平衡、4 档主功率、0W 功率区冻结、待机 6 色条、v2.6.6 引擎/回绕/断点边界与 22 项设置验证测试
   WorkoutTest.mc: 课程自动计圈专项回归测试模块，覆盖双轨步进、ACROPOLIS-2892 末步兜底、跨源防重、双向吸收、断点感知与 LapEngine 伴生修复

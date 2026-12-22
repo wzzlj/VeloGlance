@@ -20,6 +20,8 @@ class WPrimeEngine {
     private var _cp as Float? = null;
     private var _wPrimeMax as Float? = null;
     private var _wBal as Float = 0.0;
+    private var _pendingMs as Number = 0;
+    private var _excess as Float = 0.0;
     private var _lastTimerMs as Number = -1;
     private var _lastPauseElapsedMs as Number = -1;
     private var _lastElapsedMs as Number = -1;
@@ -34,6 +36,7 @@ class WPrimeEngine {
         setConfig(cp, wPrimeJoules);
     }
 
+    (:extendedCode)
     function setConfig(cp as Number?, wPrimeJoules as Number?) as Void {
         var validCfg = (cp != null && cp > 0 && wPrimeJoules != null && wPrimeJoules > 0);
         if (validCfg && isEnabled && _cp != null && _wPrimeMax != null &&
@@ -46,6 +49,7 @@ class WPrimeEngine {
             return;
         }
         // Always break sampling timestamps on actual config toggle/update to avoid bridging across disabled intervals
+        _pendingMs = 0;
         _lastTimerMs = -1;
         _lastPauseElapsedMs = -1;
         _wasPaused = false;
@@ -76,6 +80,7 @@ class WPrimeEngine {
     }
 
     function reset() as Void {
+        _pendingMs = 0;
         _lastTimerMs = -1;
         _lastPauseElapsedMs = -1;
         _lastElapsedMs = -1;
@@ -156,6 +161,7 @@ class WPrimeEngine {
 
         // Real-time physiological recovery at 0W during Auto Pause / traffic light / long stops
         if (!isRecording) {
+            if (_pendingMs > 0) { _pendingMs = 0; syncOutputs(); }
             _wasPaused = true;
             if (isPaused && elapsedMs != null) {
                 if (_lastPauseElapsedMs < 0) {
@@ -201,37 +207,32 @@ class WPrimeEngine {
         }
 
         var dtMs = timerMs - _lastTimerMs;
-        if (dtMs == 0) {
-            if (_wasPaused) {
-                _wasPaused = false;
-                dtMs = 1000;
-            } else {
-                return;
-            }
-        } else if (dtMs < 0) {
-            if (timerMs == 0 || (-dtMs) > 10000) {
-                // Real time rollback (FIT seek / new activity): reset W' balance cleanly
+        if (dtMs <= 0) {
+            if (timerMs == 0 || dtMs < -10000) {
                 reset();
                 _lastTimerMs = timerMs;
-                return;
-            }
-            if (_wasPaused) {
-                // Auto Pause timer snap-back on green-light restart: integrate 1s sprint while preserving
-                // _lastTimerMs high-water mark so re-traversing snap-back seconds never double-integrates W'
+            } else if (_wasPaused && instantPower != null && instantPower <= MAX_VALID_POWER) {
+                // Preview a sprint without persisting unelapsed work.
                 _wasPaused = false;
-                dtMs = 1000;
-            } else {
-                return;
+                _excess = instantPower.toFloat() - (_cp as Float);
+                if (_excess > 0) { _pendingMs = 1000; previewSprint(); }
             }
-        } else {
-            _lastTimerMs = timerMs;
-            if (_wasPaused) {
-                // Include the first post-pause active second (capped at 1s) so hard green-light sprints are never skipped
-                _wasPaused = false;
-                if (dtMs > 1000) {
-                    dtMs = 1000;
-                }
-            }
+            return;
+        }
+        _lastTimerMs = timerMs;
+        if (_wasPaused) {
+            _wasPaused = false;
+            if (dtMs > 1000) { dtMs = 1000; }
+        }
+        if (_pendingMs > 0) {
+            var used = dtMs < _pendingMs ? dtMs : _pendingMs;
+            _wBal -= _excess * used / 1000.0;
+            if (_wBal < 0) { _wBal = 0.0; }
+            _pendingMs -= used;
+            dtMs -= used;
+            syncOutputs();
+            if (_pendingMs > 0) { previewSprint(); }
+            if (dtMs == 0) { return; }
         }
 
         // Ignore long gaps or invalid power spikes; never grant free recovery on missing power
@@ -275,6 +276,11 @@ class WPrimeEngine {
         if (_wBal > wMax) {
             _wBal = wMax;
         }
+    }
+
+    private function previewSprint() as Void {
+        var estimate = _wBal - _excess * _pendingMs / 1000.0;
+        percent = estimate <= 0 ? 0 : Math.round(estimate * 100.0 / (_wPrimeMax as Float)).toNumber();
     }
 
     private function syncOutputs() as Void {

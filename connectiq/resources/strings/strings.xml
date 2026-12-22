@@ -73,4 +73,5 @@
     <string id="SourceDefault">Default</string>
     <string id="SourceAuto">Auto</string>
     <string id="SourceUnset">Unset</string>
+    <string id="SaveFailed">Save failed</string>
 </strings>

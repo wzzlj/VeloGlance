@@ -73,4 +73,5 @@
     <string id="SourceDefault">預設</string>
     <string id="SourceAuto">自動</string>
     <string id="SourceUnset">未設定</string>
+    <string id="SaveFailed">儲存失敗</string>
 </strings>

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [INPUT]: Reads connectiq/manifest.xml, monkey.jungle, resources*/**/*.xml, source/*.mc, tools/*.swift, and CLAUDE.md files; invokes Connect IQ SDK (monkeyc, monkeydo) and OpenJDK 21 in full mode.
-# [OUTPUT]: Exits 0 only when all 4-tier static/font/icon gates, 7-device strict compile (-l 3 -w, zero warnings), Connect IQ Store .iq package integrity, 4-tier VM unit tests (51+), and 4-tier live simulator smoke pass.
+# [OUTPUT]: Exits 0 only when all 4-tier static/font/icon gates, 7-device strict compile (-l 3 -w, zero warnings), Connect IQ Store .iq package integrity, 4-tier VM unit tests (name-checked), and 4-tier live simulator smoke pass.
 # [POS]: Consolidated local and CI quality gate entrypoint (shackles_constitution hard gate) for VeloGlance Edge Series.
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -12,7 +12,7 @@ REPO_ROOT="$(cd "$CONNECTIQ_DIR/.." && pwd)"
 
 STATIC_ONLY=0
 SKIP_SMOKE=0
-MIN_TESTS="${MIN_TESTS:-72}"
+MIN_TESTS="${MIN_TESTS:-$(wc -l < "$SCRIPT_DIR/test-inventory.txt" | tr -d ' ')}"
 TIER_DEVICES="${TIER_DEVICES:-edge540 edge1040 edge550 edge1050}"
 
 discover_ciq_sdk() {
@@ -66,7 +66,7 @@ Environment overrides:
   JAVA_HOME       OpenJDK 21 home directory
   SIGNING_KEY     Path to Garmin developer signing key (.der); never read or printed by this script
   TIER_DEVICES    Space-separated representative devices for VM tests & smoke (default: edge540 edge1040 edge550 edge1050)
-  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: 62)
+  MIN_TESTS       Minimum passing simulator unit tests required per tier (default: test-inventory.txt line count)
 EOF
 }
 
@@ -1083,7 +1083,7 @@ for dev in $TIER_DEVICES; do
     TEST_OUT=""
     TEST_RC=0
     TEST_OUT="$("$MONKEYDO" "$test_prg" "$dev" -t 2>&1)" || TEST_RC=$?
-    TEST_OUT="$TEST_OUT" python3 - "$TEST_RC" "$MIN_TESTS" "$dev" <<'PYEOF'
+    INVENTORY="$SCRIPT_DIR/test-inventory.txt" TEST_OUT="$TEST_OUT" python3 - "$TEST_RC" "$MIN_TESTS" "$dev" <<'PYEOF'
 import os, re, sys
 rc, min_tests, dev = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 out = os.environ.get("TEST_OUT", "")
@@ -1098,6 +1098,12 @@ passed, failed, errors = int(p_s), int(f_s), int(e_s)
 # Note: Garmin CIQ SDK 9.3.x `monkeydo -t` returns exit code 1 on macOS even on 100% PASSED runs;
 # enforce final parsed PASSED summary + 0 failed + 0 errors + zero unhandled runtime Error/Exception strings.
 has_runtime_err = any(tok in out for tok in ("Stack Overflow", "Out Of Memory", "Failed invoking", "Unhandled Exception", "Array Out Of Bounds", "Invalid Value", "Symbol Not Found"))
+from pathlib import Path
+expected = Path(os.environ["INVENTORY"]).read_text().splitlines()
+seen = re.findall(r"Executing test ([\w.]+)\.\.\.", out)
+if sorted(expected) != sorted(seen) or len(set(seen)) != passed or rc not in (0, 1):
+    print("Test inventory mismatch", set(expected)^set(seen), rc, file=sys.stderr)
+    has_runtime_err = True
 if status != "PASSED" or failed != 0 or errors != 0 or passed < min_tests or has_runtime_err:
     print(out, file=sys.stderr)
     print(f"[FAIL] [{dev}] VM unit tests failed (rc={rc}, status={status}, passed={passed}, failed={failed}, errors={errors}, min={min_tests})", file=sys.stderr)

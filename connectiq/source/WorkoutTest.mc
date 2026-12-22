@@ -276,7 +276,9 @@ module WorkoutTest {
         if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 270, 270, pe, b) || b[0] != 270 || b[1] != 270) {
             logger.error("Failed ERG single-point normalization"); return false;
         }
-        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 7, 0, pe, b) || b[0] != 375 || b[1] != null) {
+        if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 7, 0, pe, b) || b[0] != 376 || b[1] != null ||
+            WorkoutTracker.evaluatePowerCompliance(375,b[0],null) != WorkoutTracker.TGT_LOW ||
+            WorkoutTracker.evaluatePowerCompliance(376,b[0],null) != WorkoutTracker.TGT_OK) {
             logger.error("Failed Z7 open-upper zone mapping, got " + b[0] + "/" + b[1]); return false;
         }
         if (!WorkoutTracker.normalizePowerTarget(WorkoutTracker.TGT_TYPE_POWER, 0, 150, pe, b) || b[0] != null || b[1] != 150) {
@@ -324,8 +326,8 @@ module WorkoutTest {
         }
         pe.setCustomPowerZones([0, 110, 150, 180, 210, 4000] as Array<Number>);
         var zb = [null, null] as Array<Number?>;
-        if (!pe.getZoneBoundsWatts(4, zb) || zb[0] != 180 || zb[1] != 210 ||
-            !pe.getZoneBoundsWatts(5, zb) || zb[0] != 210 || zb[1] != null ||
+        if (!pe.getZoneBoundsWatts(4, zb) || zb[0] != 181 || zb[1] != 210 ||
+            !pe.getZoneBoundsWatts(5, zb) || zb[0] != 211 || zb[1] != null ||
             pe.getZoneBoundsWatts(6, zb)) {
             logger.error("Unexpected custom 5-zone getZoneBoundsWatts output"); return false;
         }

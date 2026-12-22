@@ -40,6 +40,7 @@ class LapEngine {
         return _isLap1Unseeded;
     }
 
+    (:extendedCode)
     function resetAll() as Void {
         _lapStartTimerMs = 0;
         _lapStartDistM = 0.0;
@@ -82,8 +83,12 @@ class LapEngine {
         lapAscentM = (_lapStartAscentM != null) ? 0 : null;
     }
 
-    // Deferred atomic lap mark for async onTimerLap(): resets UI readouts immediately and locks
-    // (timerTime, elapsedDistance, totalAscent) atomically from the next synchronized update() frame.
+    // Use the synchronized lap event snapshot when present; seed missing fields on the next frame.
+    private var _eventDist as Float? = null;
+    private var _eventAsc as Number? = null;
+    function setEventAnchor(dist as Float?, asc as Number?) as Void {
+        _eventDist = sanitizeDistM(dist); _eventAsc = asc;
+    }
     function markLapPending(anchorHintMs as Number?) as Void {
         _isLap1Unseeded = false;
         _pendingLapAnchor = true;
@@ -97,8 +102,9 @@ class LapEngine {
         }
         var hasDist = (lapDistanceKm != null || _lastDistM != null);
         var hasAsc = (lapAscentM != null);
-        _lapStartDistM = null;
-        _lapStartAscentM = null;
+        _lapStartDistM = _eventDist;
+        _lapStartAscentM = _eventAsc;
+        _eventDist = null; _eventAsc = null;
         _lapPowerWeightedSum = 0.0d;
         _lapPowerTimeMs = 0.0d;
         _lapValidDistM = 0.0d;
@@ -208,8 +214,8 @@ class LapEngine {
                 if (tSafe > _latestTimerMs) {
                     _latestTimerMs = tSafe;
                 }
-                _lapStartDistM = cleanDistM;
-                _lapStartAscentM = totalAscentM;
+                if (_lapStartDistM == null) { _lapStartDistM = cleanDistM; }
+                if (_lapStartAscentM == null) { _lapStartAscentM = totalAscentM; }
                 _lastTimerMs = tSafe;
                 _lastDistM = isRecording ? cleanDistM : null;
                 _wasPaused = !isRecording;
@@ -218,6 +224,12 @@ class LapEngine {
                 lapTimeSec = (initLapMs > 0) ? (initLapMs / 1000) : 0;
                 lapDistanceKm = (cleanDistM != null) ? 0.0 : null;
                 lapAscentM = (totalAscentM != null) ? 0 : null;
+                if (cleanDistM != null && _lapStartDistM != null && cleanDistM >= _lapStartDistM) {
+                    lapDistanceKm = (cleanDistM - (_lapStartDistM as Float)) / 1000.0;
+                }
+                if (totalAscentM != null && _lapStartAscentM != null && totalAscentM >= _lapStartAscentM) {
+                    lapAscentM = totalAscentM - (_lapStartAscentM as Number);
+                }
                 lapAvgSpeedKmh = null;
                 lapAvgPower = null;
                 if (isRecording && initLapMs > 0 && initLapMs <= MAX_DT_MS) {
