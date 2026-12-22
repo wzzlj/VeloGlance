@@ -17,6 +17,9 @@ connectiq/bin/*.iq
 connectiq/bin/*-test*
 connectiq/bin/*-settings.json
 
+# Local tool environment metadata
+/.codex/
+
 # WorkBuddy local workspace data
 /.workbuddy/
 
