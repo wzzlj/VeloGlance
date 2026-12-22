@@ -24,6 +24,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
     (:extendedCode)
     function initialize() {
         Menu2.initialize({ :title => WatchUi.loadResource(Rez.Strings.SettingsTitle) as String });
+        MetricSlot.ensureSchema(3);
         appendFromStage(0);
     }
 

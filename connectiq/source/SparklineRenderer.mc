@@ -98,11 +98,13 @@ module SparklineRenderer {
         dc.setPenWidth(1);
 
         // 1 Hz subtle breathing heartbeat dot at rightmost live HR sample
-        var pulseR = ((tr.hrHistIdx % 2) == 0) ? rm.sx(3) : rm.sx(2);
-        if (lastCol != setCol) {
-            dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+        if (prevX >= 0) {
+            var pulseR = ((tr.hrHistIdx % 2) == 0) ? rm.sx(3) : rm.sx(2);
+            if (lastCol != setCol) {
+                dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
+            }
+            dc.fillCircle(prevX, prevY, pulseR);
         }
-        dc.fillCircle(prevX, prevY, pulseR);
     }
 
     // Zwift-style P2 44s Z1..Z7 Color Micro-Bar Graph (newest bar anchored right; 0W leaves muted tick)

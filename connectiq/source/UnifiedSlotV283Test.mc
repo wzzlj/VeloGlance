@@ -59,6 +59,7 @@ module UnifiedSlotV283Test {
         var origRL = TelemetrySession.resolveBoundedProp("rightLayout", 1, 1, 3);
         var origR1 = TelemetrySession.resolveMetricProp("rightSlot1", MetricSlot.METRIC_GRADE);
         var origR2 = TelemetrySession.resolveMetricProp("rightSlot2", MetricSlot.METRIC_GEAR);
+        var origPC = TelemetrySession.resolveBoundedProp("powerSubCount", 3, 0, 3);
         var origBC = TelemetrySession.resolveBoundedProp("bottomSlotCount", 3, 0, 3);
         var origBL = TelemetrySession.resolveMetricProp("bottomSlotLeft", MetricSlot.METRIC_DIST);
         var origBM = TelemetrySession.resolveMetricProp("bottomSlotMid", MetricSlot.METRIC_ASCENT);
@@ -118,6 +119,30 @@ module UnifiedSlotV283Test {
             }
         }
 
+        // Case E: fresh v2.8.4 install with phone-configured v3 settings must NOT be wiped on first run
+        if (ok) {
+            Properties.setValue("settingsVersion", 0);
+            Properties.setValue("rightSlotTop", 5);
+            Properties.setValue("gradeSubSlot", 0);
+            Properties.setValue("bottomMid", 0);
+            Properties.setValue("bottomRight", 1);
+            Properties.setValue("rightLayout", 3);
+            Properties.setValue("rightSlot1", MetricSlot.METRIC_WKG);
+            Properties.setValue("powerSubCount", 2);
+            Properties.setValue("bottomSlotCount", 1);
+            Properties.setValue("bottomSlotLeft", MetricSlot.METRIC_VAM);
+            Properties.setValue("bottomSlotMid", MetricSlot.METRIC_LAP_ASCENT);
+            Properties.setValue("bottomSlotRight", MetricSlot.METRIC_DEST);
+            s.migrateLegacySettingsOnce();
+            s.reloadSettings();
+            if (TelemetrySession.coerceNumberProp(Properties.getValue("settingsVersion"), 0) != 3 ||
+                s.rightLayout != 3 || s.rightSlot1 != MetricSlot.METRIC_WKG || s.powerSubCount != 2 ||
+                s.bottomSlotCount != 1 || s.bottomSlotLeft != MetricSlot.METRIC_VAM ||
+                s.bottomSlotMid != MetricSlot.METRIC_LAP_ASCENT || s.bottomSlotRight != MetricSlot.METRIC_DEST) {
+                ok = false;
+            }
+        }
+
         // Current settings may still contain retired ID 20 in a hidden slot.
         Properties.setValue("rightSlot2", 20);
         s.reloadSettings();
@@ -130,6 +155,7 @@ module UnifiedSlotV283Test {
         Properties.setValue("rightLayout", origRL);
         Properties.setValue("rightSlot1", origR1);
         Properties.setValue("rightSlot2", origR2);
+        Properties.setValue("powerSubCount", origPC);
         Properties.setValue("bottomSlotCount", origBC);
         Properties.setValue("bottomSlotLeft", origBL);
         Properties.setValue("bottomSlotMid", origBM);

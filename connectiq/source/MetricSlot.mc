@@ -105,26 +105,29 @@ module MetricSlot {
     (:extendedCode)
     function migrateV2ToV3() as Boolean {
         try {
-            var mTop = mapLegacyRightSlot(TelemetrySession.coerceNumberProp(Properties.getValue("rightSlotTop"), 5));
-            var mBot = mapLegacyRightSlot(TelemetrySession.coerceNumberProp(Properties.getValue("gradeSubSlot"), 0));
-            var rLayout = RIGHT_LAYOUT_1;
-            var r1 = METRIC_GRADE;
-            if (mTop >= 0 && mBot >= 0 && !(mTop == METRIC_GRADE && mBot == METRIC_GRADE)) {
-                rLayout = RIGHT_LAYOUT_2;
-                r1 = mTop;
-                if (!storeNumber("rightSlot2", mBot)) { return false; }
-            } else if (mTop >= 0) {
-                r1 = mTop;
-            } else if (mBot >= 0) {
-                r1 = mBot;
+            var oldTop = TelemetrySession.coerceNumberProp(Properties.getValue("rightSlotTop"), 5);
+            var oldBot = TelemetrySession.coerceNumberProp(Properties.getValue("gradeSubSlot"), 0);
+            if (oldTop != 5 || oldBot != 0) {
+                var mTop = mapLegacyRightSlot(oldTop);
+                var mBot = mapLegacyRightSlot(oldBot);
+                var rLayout = RIGHT_LAYOUT_1;
+                var r1 = METRIC_GRADE;
+                if (mTop >= 0 && mBot >= 0 && !(mTop == METRIC_GRADE && mBot == METRIC_GRADE)) {
+                    rLayout = RIGHT_LAYOUT_2;
+                    r1 = mTop;
+                    if (!storeNumber("rightSlot2", mBot)) { return false; }
+                } else if (mTop >= 0) {
+                    r1 = mTop;
+                } else if (mBot >= 0) {
+                    r1 = mBot;
+                }
+                if (!storeNumber("rightLayout", rLayout)) { return false; }
+                if (!storeNumber("rightSlot1", r1)) { return false; }
             }
-            if (!storeNumber("rightLayout", rLayout)) { return false; }
-            if (!storeNumber("rightSlot1", r1)) { return false; }
-            if (!storeNumber("bottomSlotCount", 3)) { return false; }
-            if (!storeNumber("bottomSlotLeft", METRIC_DIST)) { return false; }
-            if (!storeNumber("bottomSlotMid", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomMid"), 0)))) { return false; }
-            if (!storeNumber("bottomSlotRight", mapLegacyBottomSlot(TelemetrySession.coerceNumberProp(Properties.getValue("bottomRight"), 1)))) { return false; }
-            if (!storeNumber("powerSubCount", 3)) { return false; }
+            var oldBM = TelemetrySession.coerceNumberProp(Properties.getValue("bottomMid"), 0);
+            if (oldBM != 0 && !storeNumber("bottomSlotMid", mapLegacyBottomSlot(oldBM))) { return false; }
+            var oldBR = TelemetrySession.coerceNumberProp(Properties.getValue("bottomRight"), 1);
+            if (oldBR != 1 && !storeNumber("bottomSlotRight", mapLegacyBottomSlot(oldBR))) { return false; }
             return true;
         } catch (e) { return false; }
     }
