@@ -16,3 +16,10 @@ connectiq/bin/*.debug.xml
 connectiq/bin/*.iq
 connectiq/bin/*-test*
 connectiq/bin/*-settings.json
+
+# WorkBuddy local workspace data
+/.workbuddy/
+
+# Local working docs & deliverables (never commit)
+/docs/
+/outputs/
