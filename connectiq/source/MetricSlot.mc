@@ -421,28 +421,32 @@ module MetricSlot {
             if (lbl.equals("L")) {
                 lx = x;
                 dc.setColor(isNight ? muted : 0x686868, Graphics.COLOR_TRANSPARENT);
-                dc.fillRoundedRectangle(lx - 2, lblY - 1, dc.getTextWidthInPixels(lbl, rm.fLbl) + 4, rm.bLbl + 3, 2);
+                dc.fillRoundedRectangle(lx - 2, lblY - 1, (valOff - lblGap - ((iw > 0) ? (iw + lblGap) : 0)) + 4, rm.bLbl + 3, 2);
                 dc.setColor(isNight ? 0 : 0xffffff, Graphics.COLOR_TRANSPARENT);
             }
             dc.drawText(lx, lblY, rm.fLbl, lbl, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var vCol = (ovCol >= 0) ? ovCol : (((flags & FLAG_STALE) != 0) ? muted : fg);
         dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
-        var dash = val.find("-");
-        if (suf.equals("%") && dash != null && dash > 0) {
-            var left = val.substring(0, dash) as String;
-            var dx = x + valOff + dc.getTextWidthInPixels(left, vFont);
-            dc.drawText(x + valOff, subY, vFont, left, Graphics.TEXT_JUSTIFY_LEFT);
-            dc.setColor(isNight ? divCol : 0x909090, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(dx, subY, vFont, "-", Graphics.TEXT_JUSTIFY_LEFT);
-            dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(dx + dc.getTextWidthInPixels("-", vFont), subY, vFont, val.substring(dash + 1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
-        } else if (suf.equals("%") && !val.equals("--") && (dash == 0 || val.find("+") == 0)) {
-            var sign = val.substring(0, 1) as String;
-            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + valOff, subY + (vBase - rm.bLbl) / 2, rm.fLbl, sign, Graphics.TEXT_JUSTIFY_LEFT);
-            dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + valOff + dc.getTextWidthInPixels(sign, vFont), subY, vFont, val.substring(1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
+        if (suf.equals("%") && !val.equals("--")) {
+            var dash = val.find("-");
+            if (dash != null && dash > 0) {
+                var left = val.substring(0, dash) as String;
+                var dx = x + valOff + dc.getTextWidthInPixels(left, vFont);
+                dc.drawText(x + valOff, subY, vFont, left, Graphics.TEXT_JUSTIFY_LEFT);
+                dc.setColor(isNight ? divCol : 0x909090, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(dx, subY, vFont, "-", Graphics.TEXT_JUSTIFY_LEFT);
+                dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(dx + dc.getTextWidthInPixels("-", vFont), subY, vFont, val.substring(dash + 1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
+            } else if (dash == 0 || val.find("+") == 0) {
+                var sign = val.substring(0, 1) as String;
+                dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(x + valOff, subY + (vBase - rm.bLbl) / 2, rm.fLbl, sign, Graphics.TEXT_JUSTIFY_LEFT);
+                dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(x + valOff + dc.getTextWidthInPixels(sign, vFont), subY, vFont, val.substring(1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
+            } else {
+                dc.drawText(x + valOff, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
+            }
         } else {
             dc.drawText(x + valOff, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
         }
