@@ -90,7 +90,10 @@ class WorkoutTracker {
     private var _restoredHash as Number = 0;
     private var _wasRestoredActive as Boolean = false;
 
+    private var _emptySince as Number? = null;
+    private var _currentHash as Number? = null;
     function reset() as Void {
+        _emptySince = null; _currentHash = null;
         isActive = false; stepHash = 0;
         _probeActive = false; _probeHash = 0;
         _curStepInfo = null; _nxtStepInfo = null;
@@ -156,6 +159,7 @@ class WorkoutTracker {
     }
 
     // Called from WatchUi.DataField.onWorkoutStarted()
+    (:extendedCode)
     function onWorkoutStarted(timerMs as Number?, wallMs as Number, powerEngine as PowerEngine?) as Boolean {
         sampleWorkoutStep();
         var shouldLap = onWorkoutStartedWithSnapshot(_probeActive, _probeHash, timerMs, wallMs);
@@ -167,6 +171,7 @@ class WorkoutTracker {
         return shouldLap;
     }
 
+    (:extendedCode)
     function onWorkoutStartedWithSnapshot(
         nowActive as Boolean,
         nowHash as Number,
@@ -214,10 +219,10 @@ class WorkoutTracker {
 
     // Called from WatchUi.DataField.onTimerLap() / onNextMultisportLeg(). NEVER resets _stepStartTimerMs!
     function onTimerLap(wallMs as Number) as Boolean {
-        _absorbCbPending = false;
         if (_hasLastLapWall && withinWindow(wallMs, _lastLapWallMs, DEDUP_WINDOW_MS)) {
             return false;
         }
+        _absorbCbPending = false;
         // Only arm poll absorption when a workout is active (Lap button often skips a workout step)
         recordLapLatch(wallMs, isActive, false);
         return true;
@@ -226,13 +231,24 @@ class WorkoutTracker {
     // Zero-allocation 1 Hz poll invoked from TelemetrySession.compute()
     function update(timerMs as Number?, wallMs as Number, powerEngine as PowerEngine?) as Boolean {
         sampleWorkoutStep();
-        var shouldLap = updateWithSnapshot(_probeActive, _probeHash, timerMs, wallMs);
-        if (isActive && !_hasParsedStep) {
+        if (!_probeActive && _probeHash == -1) { _emptySince = null; updateStepClock(timerMs); return false; }
+        var shouldLap = pollSnapshot(_probeActive, _probeHash, timerMs, wallMs);
+        if (_probeActive && isActive && !_hasParsedStep) {
             parseStepPair(_curStepInfo, _nxtStepInfo, powerEngine);
             _hasParsedStep = true;
         }
         updateStepClock(timerMs);
         return shouldLap;
+    }
+
+    // Only confirmed absence is forwarded to the event state machine.
+    function pollSnapshot(active as Boolean, hash as Number, timer as Number?, wall as Number) as Boolean {
+        if (!active && isActive) {
+            if (_emptySince == null) { _emptySince = wall; }
+            if (withinWindow(wall, _emptySince as Number, 2000)) { return false; }
+        }
+        _emptySince = null;
+        return updateWithSnapshot(active, hash, timer, wall);
     }
 
     function updateWithSnapshot(
@@ -364,18 +380,22 @@ class WorkoutTracker {
             if (cur == null) { return; }
             _curStepInfo = cur;
             var h = hashStepInfo(FNV_OFFSET, cur);
-            if (Activity has :getNextWorkoutStep) {
-                var nxt = Activity.getNextWorkoutStep();
-                if (nxt != null) {
-                    _nxtStepInfo = nxt;
-                    h = mixInt(h, 97);
-                    h = hashStepInfo(h, nxt);
+            var current = h;
+            try {
+                if (Activity has :getNextWorkoutStep) {
+                    var nxt = Activity.getNextWorkoutStep();
+                    if (nxt != null) {
+                        _nxtStepInfo = nxt;
+                        h = mixInt(h, 97);
+                        h = hashStepInfo(h, nxt);
+                    }
                 }
-            }
+            } catch (previewError) { _nxtStepInfo = null; h = current; }
             _probeActive = true;
-            _probeHash = h;
+            _probeHash = (isActive && current == _currentHash && _nxtStepInfo == null) ? stepHash : h;
+            _currentHash = current;
         } catch (e) {
-            _probeActive = false; _probeHash = 0;
+            _probeActive = false; _probeHash = -1;
             _curStepInfo = null; _nxtStepInfo = null;
         }
     }

@@ -22,6 +22,7 @@ class TrendEngine {
     public var hrHistIdx as Number = 0;
     public var hrHistCnt as Number = 0;
     private var _hasHrMs as Boolean = false;
+    private var _lastValidHrMs as Number = 0;
     private var _lastHrMs as Number = 0;
 
     public var pwrHist as Array<Number> = new Array<Number>[44];
@@ -44,7 +45,7 @@ class TrendEngine {
     // uses raw 32-bit ms deltas so 24.85-day getTimer() wraparound never wipes HR history; expires on >10s dropout)
     function recordHrSample(hr as Number?, hrZone as Number, wallMs as Number) as Void {
         if (_hasHrMs) {
-            var gapMs = wallMs - _lastHrMs;
+            var gapMs = wallMs - _lastValidHrMs;
             if (gapMs < 0 || gapMs > MAX_HR_GAP_MS) {
                 hrHistIdx = 0;
                 hrHistCnt = 0;
@@ -59,9 +60,17 @@ class TrendEngine {
             if (stepMs >= 0 && stepMs < MIN_HR_STEP_MS) {
                 return;
             }
-        }
+            // Advance on the original phase so jitter cannot accumulate.
+            for (var n = stepMs / 1000; n > 1; n -= 1) {
+                hrHist[hrHistIdx] = 0;
+                hrZoneHist[hrHistIdx] = 0;
+                hrHistIdx = (hrHistIdx + 1) % HR_HIST_SIZE;
+                if (hrHistCnt < HR_HIST_SIZE) { hrHistCnt += 1; }
+            }
+            _lastHrMs = wallMs - (stepMs % 1000);
+        } else { _lastHrMs = wallMs; }
         _hasHrMs = true;
-        _lastHrMs = wallMs;
+        _lastValidHrMs = wallMs;
         hrHist[hrHistIdx] = hr as Number;
         hrZoneHist[hrHistIdx] = (hrZone >= 1 && hrZone <= 5) ? hrZone : 0;
         hrHistIdx = (hrHistIdx + 1) % HR_HIST_SIZE;
@@ -94,6 +103,14 @@ class TrendEngine {
                 // Forward page-away jump >10s: drop stale power bars rather than splicing old history next to live
                 pwrHistIdx = 0;
                 pwrHistCnt = 0;
+            } else {
+                while (_lastPwrSec + 1 < tSec) {
+                    _lastPwrSec += 1;
+                    pwrHist[pwrHistIdx] = -1;
+                    pwrZoneHist[pwrHistIdx] = 0;
+                    pwrHistIdx = (pwrHistIdx + 1) % PWR_HIST_SIZE;
+                    if (pwrHistCnt < PWR_HIST_SIZE) { pwrHistCnt += 1; }
+                }
             }
         }
         if (watts3s == null) {

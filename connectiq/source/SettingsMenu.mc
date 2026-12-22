@@ -319,7 +319,13 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             if (saved) { item.setSubLabel(VeloGlanceSettingsMenu.formatSpeedLeftLabel(nxt)); }
         } else if (id == :quickMetricsOnly) {
             var en = (item instanceof WatchUi.ToggleMenuItem) ? item.isEnabled() : !VeloGlanceSettingsMenu.isQuickMetricsOnly();
-            writeProp("quickMetricsOnly", en);
+            if (!writeProp("quickMetricsOnly", en)) {
+                if (item instanceof WatchUi.ToggleMenuItem) { item.setEnabled(VeloGlanceSettingsMenu.isQuickMetricsOnly()); }
+                item.setSubLabel(WatchUi.loadResource(Rez.Strings.SaveFailed) as String);
+            } else if (item instanceof WatchUi.ToggleMenuItem) {
+                item.setSubLabel({:enabled => VeloGlanceSettingsMenu.formatQuickMetricsOnLabel(VeloGlanceSettingsMenu.countFavoriteBits(VeloGlanceSettingsMenu.readFavoriteMask())),
+                    :disabled => WatchUi.loadResource(Rez.Strings.QuickMetricsOff) as String});
+            }
             return;
         } else if (id == :rightLayout) {
             var nxt = (TelemetrySession.resolveBoundedProp("rightLayout", 1, 1, 3) % 3) + 1;
@@ -357,6 +363,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
         } else if (cycleMetricSlot(item, id)) {
             return;
         }
+        if (!saved) { item.setSubLabel(WatchUi.loadResource(Rez.Strings.SaveFailed) as String); }
         if (saved) {
             if (_view != null) { (_view as VeloGlanceView).reloadSettings(); }
             WatchUi.requestUpdate();
@@ -391,7 +398,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
             item.setSubLabel(VeloGlanceSettingsMenu.formatMetricLabel(nxt));
             if (_view != null) { (_view as VeloGlanceView).reloadSettings(); }
             WatchUi.requestUpdate();
-        }
+        } else { item.setSubLabel(WatchUi.loadResource(Rez.Strings.SaveFailed) as String); }
         return true;
     }
 
@@ -403,6 +410,11 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
 
     (:extendedCode)
     private function writeProp(key as String, val as Properties.ValueType) as Boolean {
-        try { Properties.setValue(key, val); return true; } catch (e) { return false; }
+        try {
+            if (!MetricSlot.ensureSchema(3)) { return false; }
+            Properties.setValue(key, val);
+            var stored = Properties.getValue(key);
+            if (stored instanceof Boolean && val instanceof Boolean) { return stored == val; }
+            return stored instanceof Number && val instanceof Number && stored == val; } catch (e) { return false; }
     }
 }

@@ -56,7 +56,7 @@ module SparklineRenderer {
         var maxH = 0;
         for (var i = 0; i < cnt; i += 1) {
             var v = tr.hrHist[(startIdx + i) % cap];
-            if (v < minH) { minH = v; }
+            if (v > 0 && v < minH) { minH = v; }
             if (v > maxH) { maxH = v; }
         }
         var spanH = maxH - minH;
@@ -78,6 +78,7 @@ module SparklineRenderer {
         for (var k = 1; k < cnt; k += 1) {
             var idx = (startIdx + k) % cap;
             var v = tr.hrHist[idx];
+            if (v == 0) { prevX = -1; continue; }
             var curX = xLeft + ((k * spanW) / denom);
             var curY = yTop + plotH - (((v - minH) * plotH) / spanH);
             if (curY < yTop) { curY = yTop; }
@@ -88,7 +89,9 @@ module SparklineRenderer {
                 dc.setColor(lastCol, Graphics.COLOR_TRANSPARENT);
                 setCol = lastCol;
             }
-            dc.drawLine(prevX, prevY, curX, curY);
+            if (prevX >= 0 && (k != 1 || firstV > 0)) {
+                dc.drawLine(prevX, prevY, curX, curY);
+            } else { dc.fillCircle(curX, curY, 1); }
             prevX = curX;
             prevY = curY;
         }

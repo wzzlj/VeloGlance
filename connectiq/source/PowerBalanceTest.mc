@@ -711,7 +711,10 @@ module PowerBalanceTest {
         wp2.update(700, 51000, 54000, true, false);
         if (wp2.percent != pctAt49) { logger.error("Snap-back double count"); return false; }
         wp2.update(700, 52000, 55000, true, false);
-        if ((wp2.percent as Number) >= pctAt49) { return false; }
+        // 52s settles the preview; only 53s consumes another 500 J.
+        if (wp2.percent != pctAt49) { return false; }
+        wp2.update(700, 53000, 56000, true, false);
+        if (wp2.percent != pctAt49 - 5) { return false; }
         var lap = new LapEngine();
         lap.restoreState(0, 0.0, 0, 2.0e7d, 0.0d, false, 1000, 5.0e5d, 0.0d, false);
         lap.update(2000, 10.0, 10.0, 10.0, 200, 200, 0, true);

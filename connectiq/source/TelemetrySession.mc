@@ -26,7 +26,6 @@ class TelemetrySession {
     // Divider Sparkline options (0=HR Sparkline, 1=Zwift P2 Power Micro-Bars)
     public static const SPARK_HR = 0;
     public static const SPARK_POWER = 1;
-
     private const CHECKPOINT_KEY = "vg_ckpt_v2";
     private const LEGACY_CKPT_KEY = "vg_ckpt_v1";
     private const CHECKPOINT_VER = 2;
@@ -41,7 +40,6 @@ class TelemetrySession {
     private const MAX_VALID_POWER = 2500;
     private const MAX_VALID_CALORIES = 50000;
     private const MAX_VALID_DIST_M = 10000000.0;
-
     public var powerEngine as PowerEngine;
     public var wPrimeEngine as WPrimeEngine;
     public var lapEngine as LapEngine;
@@ -84,7 +82,6 @@ class TelemetrySession {
     public var windIsCalm as Boolean = false; public var windType as Number = EnvironmentEngine.WIND_CROSS;
     public var windIsRelative as Boolean = false;
     private var _maxPowerHighWater as Number = 0; private var _maxSpeedHighWaterMps as Float = 0.0;
-
     public var avgHrVal as Number? = null;
     public var hrVal as Number? = null; public var hrZone as Number = 0; public var cadenceVal as Number? = null;
     public var gradeVal as Float? = null; public var distanceKm as Float? = null;
@@ -100,14 +97,15 @@ class TelemetrySession {
     private var _tagGarmin as String = "Garmin"; private var _tagDefault as String = "Default";
     private var _tagAuto as String = "Auto"; private var _tagUnset as String = "Unset";
     private var _sourceTagsSet as Boolean = false;
-
     private var _hrZones as Array<Number> = [95, 115, 134, 152, 171, 190];
 
     // Ride-level spike-filtered speed fallback & session lifecycle state
     private var _rideValidDistM as Double = 0.0d; private var _rideValidTimeMs as Double = 0.0d;
+    private var _distanceFault as Boolean = false;
     private var _lastSpeedTimerMs as Number = -1; private var _maxSeenTimerMs as Number = -1;
     private var _lastRideDistM as Float? = null;
     private var _baselineReady as Boolean = false; private var _lapExplicitlyMarked as Boolean = false;
+    private var _checkpointDirty as Boolean = false;
     private var _lastLapRestored as Boolean = false; private var _lastCheckpointMs as Number = -1;
     private var _hasLastLapFlushWall as Boolean = false; private var _lastLapFlushWallMs as Number = 0;
     private var _hasAntRetry as Boolean = false; private var _lastAntRetryMs as Number = 0;
@@ -144,7 +142,7 @@ class TelemetrySession {
         if (h <= zones[4]) { return 4; }
         return 5;
     }
-
+    (:extendedCode)
     function loadHrZones() as Void {
         if (UserProfile has :getHeartRateZones) {
             try {
@@ -209,7 +207,7 @@ class TelemetrySession {
         _sourceTagsSet = true;
         loadNativePowerProfile();
     }
-
+    (:extendedCode)
     static function readNativeWeightKg() as Float? {
         if (!(UserProfile has :getProfile)) { return null; }
         try {
@@ -220,7 +218,7 @@ class TelemetrySession {
         } catch (e) {}
         return null;
     }
-
+    (:extendedCode)
     static function readNativeFtpAndZones() as Array<Object?> {
         var ftp = 250;
         var isNativeFtp = false;
@@ -239,7 +237,7 @@ class TelemetrySession {
         }
         return [ftp, isNativeFtp, rawZones] as Array<Object?>;
     }
-
+    (:extendedCode)
     function loadNativePowerProfile() as Void {
         var profile = readNativeFtpAndZones();
         activeFtp = profile[0] as Number;
@@ -257,7 +255,7 @@ class TelemetrySession {
             syncReadOnlyProp("detectedWeight", weightDisplayStr);
         }
     }
-
+    (:extendedCode)
     static function syncReadOnlyProp(key as String, val as String) as Void {
         try {
             var cur = Properties.getValue(key);
@@ -266,19 +264,19 @@ class TelemetrySession {
             }
         } catch (e) {}
     }
-
+    (:extendedCode)
     static function resolvePowerWindowProp() as Number {
         var w = 3;
         try { w = coerceNumberProp(Properties.getValue("powerWindow"), 3); } catch (e) {}
         return (w == 1 || w == 10 || w == 30) ? w : 3;
     }
-
+    (:extendedCode)
     static function resolveBoundedProp(key as String, fallback as Number, minVal as Number, maxVal as Number) as Number {
         var v = fallback;
         try { v = coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
         return (v >= minVal && v <= maxVal) ? v : fallback;
     }
-
+    (:extendedCode)
     static function resolveMetricProp(key as String, fallback as Number) as Number {
         var v = fallback;
         try { v = coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
@@ -299,23 +297,8 @@ class TelemetrySession {
     // One-time lossless migrations for Store upgrades (v2.5.0 powerSubSlot -> v2.8.3 unified 9-slot schema)
     (:extendedCode)
     function migrateLegacySettingsOnce() as Void {
-        var ver = 0;
-        try { ver = coerceNumberProp(Properties.getValue("settingsVersion"), 0); } catch (e) {}
-        if (ver >= SETTINGS_SCHEMA_VER) { return; }
-        if (ver < 2) {
-            try {
-                var oldSub = Properties.getValue("powerSubSlot");
-                if (oldSub != null && coerceNumberProp(oldSub, -1) == 1 && coerceNumberProp(Properties.getValue("powerSubMid"), MetricSlot.METRIC_LP) == MetricSlot.METRIC_LP) {
-                    Properties.setValue("powerSubMid", MetricSlot.METRIC_30S);
-                }
-            } catch (e) {}
-        }
-        if (ver < 3) {
-            MetricSlot.migrateV2ToV3();
-        }
-        try { Properties.setValue("settingsVersion", SETTINGS_SCHEMA_VER); } catch (e) {}
+        MetricSlot.ensureSchema(SETTINGS_SCHEMA_VER);
     }
-
     static function normalizeCpProp(raw as Object?) as Number {
         var cp = coerceNumberProp(raw, 0);
         return (cp >= 50 && cp <= 600) ? cp : 0;
@@ -326,7 +309,7 @@ class TelemetrySession {
         if (wp < 1000) { return 20000; }
         return (wp > 50000) ? 50000 : wp;
     }
-
+    (:extendedCode)
     function reloadSettings() as Void {
         loadNativePowerProfile();
         var cp = 0;
@@ -395,12 +378,13 @@ class TelemetrySession {
     }
 
     function clearCheckpoint() as Void {
-        _lastCheckpointMs = -1;
+        _checkpointDirty = false; _lastCheckpointMs = -1;
         _hasLastLapFlushWall = false;
         try { Storage.deleteValue(CHECKPOINT_KEY); Storage.deleteValue(LEGACY_CKPT_KEY); } catch (e) {}
     }
 
     // Compact 27-element positional Array payload (~320 B vs 1,456 B Dictionary) cuts Flash serialization peak
+    (:extendedCode)
     function saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Void {
         var np = powerEngine.exportNpState();
         var wp = wPrimeEngine.exportState();
@@ -421,10 +405,10 @@ class TelemetrySession {
         _lastCheckpointMs = timerMs;
         try {
             Storage.setValue(CHECKPOINT_KEY, payload as Storage.ValueType);
+            _checkpointDirty = false;
             Storage.deleteValue(LEGACY_CKPT_KEY);
         } catch (e) {}
     }
-
     (:extendedCode)
     function tryRestoreCheckpoint(startSec as Number, timerMs as Number, elapsedMs as Number?) as Boolean {
         _lastLapRestored = false;
@@ -435,7 +419,7 @@ class TelemetrySession {
             if (asNum(a[0]) != CHECKPOINT_VER) { return false; }
             var savedStart = asNum(a[1]);
             var savedTimer = asNum(a[2]);
-            if (savedStart == null || savedTimer == null ||
+            if (savedStart == null || savedTimer == null || savedTimer < 0 || timerMs < 0 ||
                 (savedStart as Number) != startSec || ((savedTimer as Number) - timerMs) > 10000) {
                 return false;
             }
@@ -459,8 +443,11 @@ class TelemetrySession {
                 );
             }
             _lastLapRestored = lapOk;
-            workoutTracker.restoreState(asBool(a[24]), asNum(a[25]), asNum(a[26]));
             if (!npOk && !ztOk && !wpOk && !lapOk) { return false; }
+            var anchor = asNum(a[26]);
+            if (asBool(a[24]) != null && asNum(a[25]) != null && (anchor == null || (anchor >= 0 && anchor <= savedTimer))) {
+                workoutTracker.restoreState(asBool(a[24]), asNum(a[25]), anchor);
+            }
             _lastCheckpointMs = savedTimer as Number;
             syncEngineOutputs();
             return true;
@@ -470,6 +457,7 @@ class TelemetrySession {
     }
 
     // Flush active session checkpoint using timestamps actually processed by models (never outrun model integration)
+    (:extendedCode)
     function flushCheckpoint() as Void {
         if (!_baselineReady) { return; }
         var info = Activity.getActivityInfo();
@@ -480,12 +468,13 @@ class TelemetrySession {
         }
         if (_lastStartSec != null && _lastTimerMs > 0) { saveCheckpoint(_lastStartSec as Number, _lastTimerMs, _lastElapsedMs); }
     }
-
+    (:extendedCode)
     function resetActivityState() as Void {
         powerEngine.resetAll(); wPrimeEngine.reset(); lapEngine.resetAll(); gradeEngine.reset();
         powerBalanceEngine.reset(); environmentEngine.reset(); trendEngine.reset(); workoutTracker.reset();
         clearCheckpoint();
         _rideValidDistM = 0.0d; _rideValidTimeMs = 0.0d;
+        _distanceFault = false;
         _lastSpeedTimerMs = -1; _maxSeenTimerMs = -1; _lastRideDistM = null;
         _baselineReady = false; _lapExplicitlyMarked = false; _lastLapRestored = false;
         _hasLastLapFlushWall = false; _lastLapFlushWallMs = 0;
@@ -498,39 +487,45 @@ class TelemetrySession {
         _maxPowerHighWater = 0; _maxSpeedHighWaterMps = 0.0;
         syncEngineOutputs();
     }
-
     function onTimerStart() as Void { reloadSettings(); }
 
     private function resolveEffectiveLapTimerMs(tMs as Number?) as Number? {
         if (tMs != null && (tMs as Number) > 0) { return tMs; }
         return (_baselineReady && _lastTimerMs > 0) ? _lastTimerMs : null;
     }
-
+    (:extendedCode)
     function onTimerLap() as Void {
         var info = Activity.getActivityInfo();
         var tMs = resolveEffectiveLapTimerMs((info != null) ? info.timerTime : null);
         if (tMs == null || !workoutTracker.onTimerLap(System.getTimer())) { return; }
         var startSec = (info != null && info.startTime != null) ? (info.startTime as Time.Moment).value() : _lastStartSec;
-        triggerLapAt(tMs, startSec, (info != null) ? info.elapsedTime : _lastElapsedMs);
+        triggerLapFromInfo(tMs, startSec, info);
     }
-
+    (:extendedCode)
     function onWorkoutStarted() as Void {
         var info = Activity.getActivityInfo();
         var tMs = resolveEffectiveLapTimerMs((info != null) ? info.timerTime : null);
         if (!workoutTracker.onWorkoutStarted(tMs, System.getTimer(), powerEngine) || tMs == null) { return; }
         var startSec = (info != null && info.startTime != null) ? (info.startTime as Time.Moment).value() : _lastStartSec;
-        triggerLapAt(tMs, startSec, (info != null) ? info.elapsedTime : _lastElapsedMs);
+        triggerLapFromInfo(tMs, startSec, info);
     }
-
+    (:extendedCode)
     function onWorkoutStepComplete() as Void {
         var info = Activity.getActivityInfo();
         var tMs = resolveEffectiveLapTimerMs((info != null) ? info.timerTime : null);
         if (tMs == null || !workoutTracker.onWorkoutStepComplete(System.getTimer())) { return; }
         var startSec = (info != null && info.startTime != null) ? (info.startTime as Time.Moment).value() : _lastStartSec;
-        triggerLapAt(tMs, startSec, (info != null) ? info.elapsedTime : _lastElapsedMs);
+        triggerLapFromInfo(tMs, startSec, info);
     }
-
     function onNextMultisportLeg() as Void { onTimerLap(); }
+    (:extendedCode)
+    function triggerLapFromInfo(t as Number?, start as Number?, info as Activity.Info?) as Void {
+        if (start != null && _lastStartSec != null && start != _lastStartSec) { return; }
+        if (info != null && t != null && t == info.timerTime && info.startTime != null) {
+            lapEngine.setEventAnchor(info.elapsedDistance, sanitizeAscentM(info.totalAscent));
+        }
+        triggerLapAt(t, start, info != null ? info.elapsedTime : _lastElapsedMs);
+    }
 
     function triggerLapAt(tMs as Number?, startSec as Number?, elMs as Number?) as Void {
         var effMs = resolveEffectiveLapTimerMs(tMs);
@@ -543,6 +538,7 @@ class TelemetrySession {
         }
         lapEngine.markLapPending(effTimer);
         syncEngineOutputs();
+        if (settingsActive) { _checkpointDirty = true; _lastCheckpointMs = -1; }
         if (!settingsActive && _baselineReady && startSec != null) {
             _lastStartSec = startSec; _lastTimerMs = effTimer; _lastElapsedMs = elMs;
             var wallMs = System.getTimer();
@@ -552,12 +548,11 @@ class TelemetrySession {
             }
         }
     }
-
     function onTimerReset() as Void { resetActivityState(); }
 
     function compute(info as Activity.Info) as Void {
         var timerState = info.timerState;
-        isRecording = (timerState == Activity.TIMER_STATE_ON);
+
         var timerMs = info.timerTime;
         var elapsedMs = info.elapsedTime;
         var isPaused = (timerState == Activity.TIMER_STATE_PAUSED) ||
@@ -568,13 +563,18 @@ class TelemetrySession {
 
         // Detect new activity via startTime change even if onTimerReset() did not fire
         if (_lastStartSec != null && startSec != null && (_lastStartSec as Number) != (startSec as Number)) {
+            if (timerMs == null || timerMs <= 0) { return; }
             resetActivityState();
+        }
+        isRecording = (timerState == Activity.TIMER_STATE_ON);
+        if (_maxSeenTimerMs > 0 && (timerMs == null || timerMs <= 0 || _maxSeenTimerMs - timerMs > 10000)) {
+            isRecording = false;
+            return;
         }
 
         // Ignore minor <= 10s Auto Pause timer snap-backs & pre-hydration t==0 wake frames so NP/W'/Lap are never wiped mid-ride
         if (timerMs != null) {
             var t = timerMs as Number;
-            if (_maxSeenTimerMs > 0 && ((t == 0 && timerState == Activity.TIMER_STATE_OFF) || (_maxSeenTimerMs - t) > 10000)) { resetActivityState(); }
             if (t > _maxSeenTimerMs) { _maxSeenTimerMs = t; }
             _lastTimerMs = t;
         }
@@ -599,7 +599,7 @@ class TelemetrySession {
         var nowMs = System.getTimer();
         var started = (timerMs != null && (timerMs as Number) > 0);
         if (started && workoutTracker.update(timerMs, nowMs, powerEngine)) {
-            triggerLapAt(timerMs, startSec, elapsedMs);
+            triggerLapFromInfo(timerMs, startSec, info);
         } else if (!started && speedSubLeft == SPEED_LEFT_WORKOUT) {
             workoutTracker.previewStep(powerEngine);
         }
@@ -613,7 +613,7 @@ class TelemetrySession {
         var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
         trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
 
-        if (!settingsActive && _baselineReady && isRecording && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
+        if (!settingsActive && _baselineReady && (isRecording || _checkpointDirty) && startSec != null && timerMs != null && (timerMs as Number) >= 15000 &&
             (_lastCheckpointMs < 0 || ((timerMs as Number) - _lastCheckpointMs) >= CHECKPOINT_INTERVAL_MS)) {
             saveCheckpoint(startSec as Number, timerMs as Number, elapsedMs);
         }
@@ -720,7 +720,7 @@ class TelemetrySession {
                             _rideValidDistM += dDist;
                             _rideValidTimeMs += dtMs.toDouble();
                             usedDist = true;
-                        }
+                        } else { _distanceFault = true; }
                     }
                     if (!usedDist && validCur) {
                         _rideValidDistM += (curSpd as Float).toDouble() * dtSec;
@@ -733,7 +733,7 @@ class TelemetrySession {
         var usedNativeAvg = false;
         if (timerMs != null && (timerMs as Number) >= 1000 && isValidSpeedMps(nativeAvg)) {
             avgSpeedKmh = (nativeAvg as Float) * 3.6; usedNativeAvg = true;
-        } else if (timerMs != null && (timerMs as Number) >= 1000 && cleanDistM != null) {
+        } else if (timerMs != null && (timerMs as Number) >= 1000 && !_distanceFault && cleanDistM != null) {
             var calcMps = ((cleanDistM as Float).toDouble() / ((timerMs as Number).toDouble() / 1000.0d)).toFloat();
             if (isValidSpeedMps(calcMps)) { avgSpeedKmh = calcMps * 3.6; usedNativeAvg = true; }
         }
@@ -746,7 +746,7 @@ class TelemetrySession {
     function efficiencyText() as String {
         var np = powerEngine.normalizedPowerExact;
         var hr = avgHrVal;
-        if (np == null || hr == null || hr <= 0 || hr > MAX_VALID_HR) { return "--"; }
+        if (powerEngine.npStale || np == null || hr == null || hr <= 0 || hr > MAX_VALID_HR) { return "--"; }
         return (np / hr).format("%.2f");
     }
 
