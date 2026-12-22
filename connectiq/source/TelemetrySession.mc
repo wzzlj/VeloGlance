@@ -59,7 +59,7 @@ class TelemetrySession {
     public var speedSubLeft as Number = SPEED_LEFT_LP;
     public var rightLayout as Number = MetricSlot.RIGHT_LAYOUT_1;
     public var rightSlot1 as Number = MetricSlot.METRIC_GRADE; public var rightSlot2 as Number = MetricSlot.METRIC_GEAR;
-    public var rightSlot3 as Number = MetricSlot.METRIC_WIND_LEVEL;
+    public var rightSlot3 as Number = MetricSlot.METRIC_WIND_SPEED;
     public var powerVal as Number? = null; public var power30s as Number? = null;
     public var powerZone as Number = 0; public var zoneSec as Array<Number> = [0, 0, 0, 0, 0, 0];
     public var powerWinLabel as String = "3s";
@@ -80,11 +80,12 @@ class TelemetrySession {
     public var lapAscentM as Number? = null;
     public var vamMph as Number? = null; public var destDistKm as Float? = null;
     public var weatherTempC as Float? = null; public var windArrowDeg as Number? = null;
-    public var windSpeedMps as Float? = null; public var windBeaufort as Number? = null;
+    public var windSpeedMps as Float? = null;
     public var windIsCalm as Boolean = false; public var windType as Number = EnvironmentEngine.WIND_CROSS;
     public var windIsRelative as Boolean = false;
     private var _maxPowerHighWater as Number = 0; private var _maxSpeedHighWaterMps as Float = 0.0;
 
+    public var avgHrVal as Number? = null;
     public var hrVal as Number? = null; public var hrZone as Number = 0; public var cadenceVal as Number? = null;
     public var gradeVal as Float? = null; public var distanceKm as Float? = null;
     public var ascentM as Number? = null; public var altitudeM as Number? = null;
@@ -281,6 +282,9 @@ class TelemetrySession {
     static function resolveMetricProp(key as String, fallback as Number) as Number {
         var v = fallback;
         try { v = coerceNumberProp(Properties.getValue(key), fallback); } catch (e) {}
+        if (v == 20) {
+            try { Properties.setValue(key, MetricSlot.METRIC_WIND_SPEED); } catch (e) {}
+        }
         return MetricSlot.normalizeMetricId(v, fallback);
     }
 
@@ -335,7 +339,7 @@ class TelemetrySession {
         rightLayout = resolveBoundedProp("rightLayout", MetricSlot.RIGHT_LAYOUT_1, MetricSlot.RIGHT_LAYOUT_1, MetricSlot.RIGHT_LAYOUT_3);
         rightSlot1 = resolveMetricProp("rightSlot1", MetricSlot.METRIC_GRADE);
         rightSlot2 = resolveMetricProp("rightSlot2", MetricSlot.METRIC_GEAR);
-        rightSlot3 = resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_LEVEL);
+        rightSlot3 = resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_SPEED);
         powerSubCount = resolveBoundedProp("powerSubCount", 3, 0, 3);
         powerSubLeft = resolveMetricProp("powerSubLeft", MetricSlot.METRIC_NP);
         powerSubMid = resolveMetricProp("powerSubMid", MetricSlot.METRIC_LP);
@@ -486,7 +490,7 @@ class TelemetrySession {
         _baselineReady = false; _lapExplicitlyMarked = false; _lastLapRestored = false;
         _hasLastLapFlushWall = false; _lastLapFlushWallMs = 0;
         _lastStartSec = null; _lastTimerMs = -1; _lastElapsedMs = null;
-        speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; hrZone = 0; cadenceVal = null;
+        speedKmh = null; avgSpeedKmh = null; maxSpeedKmh = null; hrVal = null; avgHrVal = null; hrZone = 0; cadenceVal = null;
         distanceKm = null; ascentM = null; altitudeM = null; destDistKm = null;
         timerSec = 0; elapsedSec = 0; isRecording = false;
         frontGearIdx = null; frontGearMax = null; rearGearIdx = null; rearGearMax = null;
@@ -604,7 +608,7 @@ class TelemetrySession {
         gradeEngine.update(info.altitude, cleanDistM, info.currentSpeed, timerMs, isRecording);
         lapEngine.update(timerMs, cleanDistM, info.currentSpeed, info.averageSpeed, info.currentPower, info.averagePower, ascNum, isRecording);
         pollPowerBalance(info.currentPower, nowMs);
-        var usesWeather = usesMetric(MetricSlot.METRIC_WIND_LEVEL) || usesMetric(MetricSlot.METRIC_WIND_SPEED);
+        var usesWeather = usesMetric(MetricSlot.METRIC_WIND_SPEED);
         environmentEngine.update((info has :currentHeading) ? info.currentHeading : null, nowMs, usesWeather);
         var pwrTickSec = (timerMs != null) ? ((timerMs as Number) / 1000) : null;
         trendEngine.recordPowerSample(powerEngine.power3s, powerEngine.power3sZone, pwrTickSec, isRecording);
@@ -628,6 +632,7 @@ class TelemetrySession {
         }
 
         // Sensor sanity guards (NEVER divide currentCadence by 2; 0 RPM is valid coasting; <=240 blocks 0xFF=255 sentinels)
+        avgHrVal = info.averageHeartRate;
         var rawHr = info.currentHeartRate;
         hrVal = (rawHr != null && (rawHr as Number) > 0 && (rawHr as Number) <= MAX_VALID_HR) ? rawHr : null;
         hrZone = resolveHrZone(hrVal);
@@ -737,6 +742,14 @@ class TelemetrySession {
         }
     }
 
+    // Ride EF uses unrounded NP and the device's activity average, never live HR.
+    function efficiencyText() as String {
+        var np = powerEngine.normalizedPowerExact;
+        var hr = avgHrVal;
+        if (np == null || hr == null || hr <= 0 || hr > MAX_VALID_HR) { return "--"; }
+        return (np / hr).format("%.2f");
+    }
+
     private function syncEngineOutputs() as Void {
         powerVal = powerEngine.displayPower; power30s = powerEngine.power30s;
         powerZone = powerEngine.currentZone; zoneSec = powerEngine.zoneSec; powerWinLabel = powerEngine.windowLabel;
@@ -752,7 +765,7 @@ class TelemetrySession {
         pctFtpVal = EnvironmentEngine.computePctFtp(powerVal, activeFtp);
         gradeVal = gradeEngine.gradePercent; vamMph = gradeEngine.vamMph;
         weatherTempC = environmentEngine.tempC; windArrowDeg = environmentEngine.windArrowDeg;
-        windSpeedMps = environmentEngine.windSpeedMps; windBeaufort = environmentEngine.windBeaufort;
+        windSpeedMps = environmentEngine.windSpeedMps;
         windIsCalm = environmentEngine.windIsCalm; windType = environmentEngine.windType;
         windIsRelative = environmentEngine.windIsRelative;
     }

@@ -90,7 +90,7 @@ module PowerBalanceTest {
         var origRLayout = TelemetrySession.resolveBoundedProp("rightLayout", 1, 1, 3);
         var origR1 = TelemetrySession.resolveMetricProp("rightSlot1", MetricSlot.METRIC_GRADE);
         var origR2 = TelemetrySession.resolveMetricProp("rightSlot2", MetricSlot.METRIC_GEAR);
-        var origR3 = TelemetrySession.resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_LEVEL);
+        var origR3 = TelemetrySession.resolveMetricProp("rightSlot3", MetricSlot.METRIC_WIND_SPEED);
         var origPCount = TelemetrySession.resolveBoundedProp("powerSubCount", 3, 0, 3);
         var origPL = TelemetrySession.resolveMetricProp("powerSubLeft", MetricSlot.METRIC_NP);
         var origPM = TelemetrySession.resolveMetricProp("powerSubMid", MetricSlot.METRIC_LP);
@@ -419,22 +419,7 @@ module PowerBalanceTest {
     }
 
     (:test)
-    function testWindBeaufortAndCalmGuard(logger as Test.Logger) as Boolean {
-        // 1. WMO Beaufort scale boundaries (0..12) + Metric/Statute wind speed conversion
-        if (EnvironmentEngine.toBeaufortScale(0.0) != 0 ||
-            EnvironmentEngine.toBeaufortScale(0.29) != 0 ||
-            EnvironmentEngine.toBeaufortScale(0.3) != 1 ||
-            EnvironmentEngine.toBeaufortScale(1.6) != 2 ||
-            EnvironmentEngine.toBeaufortScale(3.4) != 3 ||
-            EnvironmentEngine.toBeaufortScale(5.5) != 4 ||
-            EnvironmentEngine.toBeaufortScale(8.0) != 5 ||
-            EnvironmentEngine.toBeaufortScale(10.8) != 6 ||
-            EnvironmentEngine.toBeaufortScale(33.0) != 12 ||
-            EnvironmentEngine.toBeaufortScale(-1.0) != null ||
-            EnvironmentEngine.toBeaufortScale(null) != null) {
-            logger.error("Unexpected Beaufort scale boundary mapping");
-            return false;
-        }
+    function testWindSpeedAndCalmGuard(logger as Test.Logger) as Boolean {
         if (EnvironmentEngine.toWindSpeedDisplay(5.0, false) != 18 ||
             EnvironmentEngine.toWindSpeedDisplay(5.0, true) != 11 ||
             EnvironmentEngine.toWindSpeedDisplay(0.0, false) != 0 ||
@@ -443,7 +428,7 @@ module PowerBalanceTest {
             return false;
         }
 
-        // 3. Calm (Beaufort 0) MUST resolve to muted gray even when relative headwind angle exists
+        // 3. Calm MUST resolve to muted gray even when relative headwind angle exists
         var calmCol = VectorIcons.resolveWindColor(EnvironmentEngine.WIND_HEAD, true, true, LayoutMetrics.DAY_MUTED, false);
         var headCol = VectorIcons.resolveWindColor(EnvironmentEngine.WIND_HEAD, true, false, LayoutMetrics.DAY_MUTED, false);
         if (calmCol != LayoutMetrics.DAY_MUTED || headCol != LayoutMetrics.DAY_WIND_HEAD) {
@@ -451,7 +436,7 @@ module PowerBalanceTest {
             return false;
         }
 
-        logger.debug("Beaufort scale & calm-wind guard passed");
+        logger.debug("Wind speed & calm-wind guard passed");
         return true;
     }
 

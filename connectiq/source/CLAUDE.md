@@ -12,13 +12,13 @@ members:
   PowerEngine.mc: 功率引擎，计算同源时间归一化 1s/3s/10s/30s 功率（含 getPower10s/getZoneBoundsWatts/getZoneForWatts）、精确/取整 NP、原始 1s 6 区时间累计与自定义分区摘要
   WPrimeEngine.mc: 无氧储备引擎，运行微分 W'bal 消耗/恢复模型、单帧暂停与回弹冲刺积分、容量比例迁移断点及 W4 低储备迟滞
   PowerBalanceEngine.mc: 左右平衡引擎，运行双边 ANT+ 3 秒滑动平均、无效脚过滤、同帧去重与 3.5 秒停脚超时清理
-  EnvironmentEngine.mc: 环境气象与派生指标辅助引擎，提供 32 位回绕免疫 60s Weather 缓存（2h 时效保护）、相对风向角、蒲福风级/公英制风速、无风 0 级判定及零分配电变/IF/TSS/体重/功体比/%FTP 纯函数
+  EnvironmentEngine.mc: 环境气象与派生指标辅助引擎，提供 32 位回绕免疫 60s Weather 缓存（2h 时效保护）、相对风向角、公英制风速、静风判定及零分配电变/IF/TSS/体重/功体比/%FTP 纯函数
   TrendEngine.mc: 波形分割线数据缓冲引擎，维护 36s ByteArray 心率趋势与分区缓存（断连 >10s 过期）及 44s 录制态功率微柱/ByteArray 分区环缓
   LapEngine.mc: 单圈引擎，追踪圈时长/距离/爬升/均速（双边对称 GPS 过滤）与时间加权均功，含待计圈离线锚点保护与首圈原生对齐
   GradeEngine.mc: 坡度与爬升率引擎，使用 14 槽 25m 距离抽稀滑动窗口估算坡度、32 槽 30s 滑动 VAM 爬升率并过滤低速、气压跳变与 >5s 断连过期
   LayoutMetrics.mc: 视觉令牌与调色板真源，定义 246x322 基准网格比例常数（含 10px 底部留白）、Day/Night 64 色 MIP 色盘（含电变大小盘/交叉链与风向语义色）与对比度函数
   RenderMetrics.mc: 字体、15s 节流公/英制与 4 档响应式几何缓存层，加载 10 套斜体 BMFont（含 FontWorkout）并缓存动态速度右缘 speedRightX/speedSubMaxW 与 bGrade
-  VectorIcons.mc: 无状态响应式矢量图元模块，按屏宽等比缩放绘制速度条、心形、曲柄、路线/爬坡图标、ClimbPro 坡度楔、飞镖风向箭头及 1 栏专属轻量化仪表图元（火焰/电池/天平/标尺/阶梯块/风力柱/飞轮柱）
+  VectorIcons.mc: 无状态响应式矢量图元模块，按屏宽等比缩放绘制速度条、心形、曲柄、路线/爬坡图标、ClimbPro 坡度楔、飞镖风向箭头及 1 栏专属轻量化仪表图元（火焰/电池/天平/标尺/阶梯块/飞轮柱）
   PowerDeckRenderer.mc: 无状态功率主区渲染模块，扁平独立绘制 Zwift 6 区时间堆叠条与固定右锚点防抖主功率/Z 徽章
   SparklineRenderer.mc: 无状态波形分割线渲染模块，同色合并绘制 E3 36s 悬浮心率折线与 P2 Zwift 风格 44s 彩色功率微柱状图（断连留空隙）
   UpperRightHeroRenderer.mc: 无状态右上区 1 栏大卡片渲染模块，复用模块上下文绘制全部 22 项指标最大字号（fGrade 24px）与专属图形/排版表达

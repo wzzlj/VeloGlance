@@ -54,6 +54,7 @@
     <string id="MetricWPrime">Fitness · W' Balance</string>
     <string id="MetricLr">Fitness · L/R Balance</string>
     <string id="MetricIf">Fitness · Intensity (IF)</string>
+    <string id="MetricEf">Fitness · Efficiency Factor (EF)</string>
     <string id="MetricTss">Fitness · Stress (TSS)</string>
     <string id="MetricCal">Fitness · Calories (kcal)</string>
     <string id="MetricDist">Route · Distance</string>
@@ -63,7 +64,6 @@
     <string id="MetricAltitude">Climb · Elevation</string>
     <string id="MetricLapAscent">Climb · Lap Ascent</string>
     <string id="MetricVam">Climb · VAM</string>
-    <string id="MetricWindLevel">Env · Temp + Wind Level</string>
     <string id="MetricWindSpeed">Env · Temp + Wind Speed</string>
     <string id="MetricGear">Bike · Gear (G)</string>
     <string id="CpTitle">Critical Power - CP (W, 0 = FTP)</string>

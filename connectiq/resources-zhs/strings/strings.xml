@@ -54,6 +54,7 @@
     <string id="MetricWPrime">体能 · W' 无氧储备</string>
     <string id="MetricLr">体能 · 左右平衡（L/R）</string>
     <string id="MetricIf">体能 · 强度系数（IF）</string>
+    <string id="MetricEf">体能 · 心率功率效率（EF）</string>
     <string id="MetricTss">体能 · 训练压力（TSS）</string>
     <string id="MetricCal">体能 · 卡路里消耗（kcal）</string>
     <string id="MetricDist">路线 · 总里程</string>
@@ -63,7 +64,6 @@
     <string id="MetricAltitude">爬坡 · 当前海拔</string>
     <string id="MetricLapAscent">爬坡 · 圈爬升</string>
     <string id="MetricVam">爬坡 · VAM 爬升率</string>
-    <string id="MetricWindLevel">环境 · 温度 + 风力等级</string>
     <string id="MetricWindSpeed">环境 · 温度 + 风速</string>
     <string id="MetricGear">器材 · 电变档位（G）</string>
     <string id="CpTitle">临界功率 CP（W，0 跟随 FTP）</string>
