@@ -33,19 +33,18 @@ module MetricSlot {
     public const METRIC_LAP_ASCENT = 16;
     public const METRIC_VAM = 18;
     public const METRIC_DEST = 19;
-    public const METRIC_WIND_LEVEL = 20;
     public const METRIC_WIND_SPEED = 21;
     public const METRIC_DIST = 22;
 
-    public const MAX_METRIC_ID = 22;
+    public const METRIC_EF = 23;
+    public const MAX_METRIC_ID = 23;
 
     // Canonical 22-metric order shared by mobile dropdowns, <group> favorites, & on-device native Menu2
-    public const METRIC_ORDER = [0, 10, 1, 3, 4, 11, 12, 2, 5, 7, 8, 9, 22, 19, 13, 14, 15, 16, 18, 20, 21, 6];
+    public const METRIC_ORDER = [0, 10, 1, 3, 4, 11, 12, 2, 5, 7, 23, 8, 9, 22, 19, 13, 14, 15, 16, 18, 21, 6];
 
     // Descriptor layout (8 slots): [0]=kind, [1]=lbl, [2]=val, [3]=suf, [4]=iconMode, [5]=iconW, [6]=flags, [7]=valCol
     public const KIND_STD = 0;
     public const KIND_GEAR = 1;
-    public const KIND_WIND_LVL = 2;
     public const KIND_WIND_SPD = 3;
     public const FLAG_ALERT = 1;
     public const FLAG_STALE = 2;
@@ -57,10 +56,11 @@ module MetricSlot {
     var _slotPool as Array<Array<Object>> = [_s0, _s1, _s2];
 
     function isValidMetricId(id as Number) as Boolean {
-        return (id >= 0 && id <= MAX_METRIC_ID && id != 17);
+        return (id >= 0 && id <= MAX_METRIC_ID && id != 17 && id != 20);
     }
 
     function normalizeMetricId(id as Number, fallback as Number) as Number {
+        if (id == 20) { return METRIC_WIND_SPEED; }
         return isValidMetricId(id) ? id : fallback;
     }
 
@@ -68,8 +68,7 @@ module MetricSlot {
     function mapLegacyRightSlot(oldVal as Number) as Number {
         if (oldVal == 0 || oldVal == 5) { return METRIC_GRADE; }
         if (oldVal == 1) { return METRIC_GEAR; }
-        if (oldVal == 2) { return METRIC_WIND_LEVEL; }
-        if (oldVal == 3) { return METRIC_WIND_SPEED; }
+        if (oldVal == 2 || oldVal == 3) { return METRIC_WIND_SPEED; }
         if (oldVal == 4) { return METRIC_WKG; }
         if (oldVal == 6) { return METRIC_PCT_FTP; }
         return -1;
@@ -216,7 +215,11 @@ module MetricSlot {
                 out[2] = (session.lrLeftPct as Number).format("%d") + "%-" + (session.lrRightPct as Number).format("%d") + "%";
             }
         } else if (mode == METRIC_GEAR) { out[0] = KIND_GEAR; out[1] = "G"; }
-        else if (mode == METRIC_IF) {
+        else if (mode == METRIC_EF) {
+            out[1] = "EF";
+            out[2] = session.efficiencyText();
+            if (session.npStale || session.hrVal == null) { out[6] = FLAG_STALE; }
+        } else if (mode == METRIC_IF) {
             out[1] = "IF";
             if (session.intensityFactor != null) { out[2] = (session.intensityFactor as Float).format("%.2f"); }
             if (session.npStale) { out[6] = FLAG_STALE; }
@@ -248,8 +251,7 @@ module MetricSlot {
         } else if (mode == METRIC_DIST) {
             out[4] = METRIC_DIST; out[5] = rm.sx(11); out[3] = rm.distUnitStr;
             out[2] = formatDistNum(session.distanceKm, rm.isStatuteDist);
-        } else if (mode == METRIC_WIND_LEVEL) { out[0] = KIND_WIND_LVL; }
-        else if (mode == METRIC_WIND_SPEED) { out[0] = KIND_WIND_SPD; }
+        } else if (mode == METRIC_WIND_SPEED) { out[0] = KIND_WIND_SPD; }
         else {
             out[1] = "NP"; setNum(out, session.npVal);
             if (session.npStale) { out[6] = FLAG_STALE; }
@@ -267,6 +269,32 @@ module MetricSlot {
         return withDeg ? (s + "°") : s;
     }
 
+    // Shared compact styling for triple slots and both horizontal rows.
+    function fillCompact(mode as Number, session as TelemetrySession, rm as RenderMetrics, fg as Number, muted as Number, zoneColors as Array<Number>, isNight as Boolean, out as Array<Object>) as Void {
+        fillInline(mode, session, rm, fg, muted, zoneColors, isNight, out);
+        out[7] = -1;
+        if (mode == METRIC_LAP_ASCENT) {
+            out[1] = "L";
+            out[4] = METRIC_ASCENT;
+        } else if (mode == METRIC_LR && session.lrLeftPct != null && session.lrRightPct != null) {
+            out[2] = (session.lrLeftPct as Number).toString() + "-" + (session.lrRightPct as Number).toString();
+            out[3] = "%";
+        } else if (mode == METRIC_WPRIME && session.wPrimePct != null && !session.wPrimeLowAlert) {
+            out[2] = (session.wPrimePct as Number).toString();
+            out[3] = "%";
+        } else if (mode == METRIC_PCT_FTP) {
+            out[3] = "% FTP";
+        } else if (mode == METRIC_WIND_SPEED) {
+            var n = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
+            out[1] = formatWindTempNum(session.weatherTempC, rm.isStatuteTemp);
+            out[2] = n == null ? "--" : n.toString();
+        }
+    }
+
+    function compactIconOffset(dc as Graphics.Dc, slot as Array<Object>, gap as Number, rm as RenderMetrics) as Number {
+        return (slot[1] as String).equals("L") ? dc.getTextWidthInPixels("L", rm.fLbl) + gap : 0;
+    }
+
     function measureInline(
         dc as Graphics.Dc,
         slot as Array<Object>,
@@ -282,16 +310,8 @@ module MetricSlot {
             var gStr = EnvironmentEngine.formatGearText(session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, "");
             return dc.getTextWidthInPixels("G", rm.fLbl) + lblGap + dc.getTextWidthInPixels(gStr, vFont);
         }
-        if (kind == KIND_WIND_LVL || kind == KIND_WIND_SPD) {
-            var tStr = formatWindTempNum(session.weatherTempC, rm.isStatuteTemp);
-            var nStr = "--";
-            if (kind == KIND_WIND_LVL) {
-                if (session.windBeaufort != null) { nStr = (session.windBeaufort as Number).format("%d"); }
-            } else {
-                var spd = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
-                if (spd != null) { nStr = (spd as Number).format("%d"); }
-            }
-            return dc.getTextWidthInPixels(tStr, vFont) + (rm.sx(2) * 2) + (rm.sx(4) * 2) + dc.getTextWidthInPixels(nStr, vFont);
+        if (kind == KIND_WIND_SPD) {
+            return dc.getTextWidthInPixels(slot[1] as String, vFont) + rm.sx(14) + dc.getTextWidthInPixels(slot[2] as String, vFont);
         }
         var lbl = slot[1] as String;
         var suf = slot[3] as String;
@@ -323,13 +343,38 @@ module MetricSlot {
     ) as Number {
         var kind = slot[0] as Number;
         if (kind == KIND_GEAR) {
-            return drawInlineGear(dc, session, x, subY, lblY, vFont, lblGap, fg, muted, divCol, isNight, rm);
-        }
-        if (kind == KIND_WIND_LVL) {
-            return drawInlineWindLvl(dc, session, x, subY, vFont, vBase, rm.sx(4), rm.sx(2), fg, muted, track, isNight, rm);
+            dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, lblY, rm.fLbl, "G", Graphics.TEXT_JUSTIFY_LEFT);
+            var cx = x + dc.getTextWidthInPixels("G", rm.fLbl) + lblGap;
+            if (session.rearGearIdx == null) {
+                dc.drawText(cx, subY, vFont, "--", Graphics.TEXT_JUSTIFY_LEFT);
+                return (cx - x) + dc.getTextWidthInPixels("--", vFont);
+            }
+            var p = resolveGearParts(session, fg, muted, isNight);
+            var fStr = p[0] as String;
+            var sep = p[1] as String;
+            var rStr = p[2] as String;
+            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, subY, vFont, fStr, Graphics.TEXT_JUSTIFY_LEFT);
+            cx += dc.getTextWidthInPixels(fStr, vFont);
+            dc.setColor(isNight ? divCol : 0x909090, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, subY, vFont, sep, Graphics.TEXT_JUSTIFY_LEFT);
+            cx += dc.getTextWidthInPixels(sep, vFont);
+            dc.setColor(p[4] as Number, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, subY, vFont, rStr, Graphics.TEXT_JUSTIFY_LEFT);
+            return (cx - x) + dc.getTextWidthInPixels(rStr, vFont);
         }
         if (kind == KIND_WIND_SPD) {
-            return drawInlineWindSpd(dc, session, x, subY, vFont, vBase, fg, muted, track, isNight, rm);
+            var temp = slot[1] as String;
+            var speed = slot[2] as String;
+            var pos = x + dc.getTextWidthInPixels(temp, vFont);
+            dc.setColor(temp.equals("--") ? muted : fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, subY, vFont, temp, Graphics.TEXT_JUSTIFY_LEFT);
+            VectorIcons.drawWindArrowIcon(dc, pos + rm.sx(7), subY + vBase / 2, rm.sx(5), session.windArrowDeg, muted, session.windIsCalm, track, muted);
+            pos += rm.sx(14);
+            dc.setColor(speed.equals("--") ? muted : fg, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(pos, subY, vFont, speed, Graphics.TEXT_JUSTIFY_LEFT);
+            return pos - x + dc.getTextWidthInPixels(speed, vFont);
         }
         var lbl = slot[1] as String;
         var val = slot[2] as String;
@@ -350,117 +395,44 @@ module MetricSlot {
             dc.drawText(x + padW + valOff, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
             return contentW + (padW * 2);
         }
-        if (iw > 0) {
-            drawRouteIcon(dc, slot[4] as Number, x, subY + (vBase / 2) + rm.sx(1), muted, rm);
-        }
         if (hasLbl) {
             dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(x + ((iw > 0) ? (iw + lblGap) : 0), lblY, rm.fLbl, lbl, Graphics.TEXT_JUSTIFY_LEFT);
+            var lx = x + ((iw > 0) ? (iw + lblGap) : 0);
+            if (lbl.equals("L")) {
+                lx = x;
+                dc.setColor(isNight ? muted : 0x686868, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(lx - 2, lblY - 1, dc.getTextWidthInPixels(lbl, rm.fLbl) + 4, rm.bLbl + 3, 2);
+                dc.setColor(isNight ? 0 : 0xffffff, Graphics.COLOR_TRANSPARENT);
+            }
+            dc.drawText(lx, lblY, rm.fLbl, lbl, Graphics.TEXT_JUSTIFY_LEFT);
         }
         var vCol = (ovCol >= 0) ? ovCol : (((flags & FLAG_STALE) != 0) ? muted : fg);
         dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x + valOff, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
-        if (suf.length() > 0) {
+        var dash = val.find("-");
+        if (suf.equals("%") && dash != null && dash > 0) {
+            var left = val.substring(0, dash) as String;
+            var dx = x + valOff + dc.getTextWidthInPixels(left, vFont);
+            dc.drawText(x + valOff, subY, vFont, left, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.setColor(isNight ? divCol : 0x909090, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(dx, subY, vFont, "-", Graphics.TEXT_JUSTIFY_LEFT);
+            dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(dx + dc.getTextWidthInPixels("-", vFont), subY, vFont, val.substring(dash + 1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
+        } else if (suf.equals("%") && !val.equals("--") && (dash == 0 || val.find("+") == 0)) {
+            var sign = val.substring(0, 1) as String;
             dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x + valOff, subY + (vBase - rm.bLbl) / 2, rm.fLbl, sign, Graphics.TEXT_JUSTIFY_LEFT);
+            dc.setColor(vCol, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x + valOff + dc.getTextWidthInPixels(sign, vFont), subY, vFont, val.substring(1, val.length()), Graphics.TEXT_JUSTIFY_LEFT);
+        } else {
+            dc.drawText(x + valOff, subY, vFont, val, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+        if (suf.length() > 0) {
+            dc.setColor(isNight ? muted : 0x686868, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x + valOff + valW + sufGap, lblY, rm.fLbl, suf, Graphics.TEXT_JUSTIFY_LEFT);
         }
         return contentW;
     }
 
-    function drawInlineGear(
-        dc as Graphics.Dc,
-        session as TelemetrySession,
-        x as Number,
-        subY as Number,
-        lblY as Number,
-        vFont as Graphics.FontType,
-        lblGap as Number,
-        fg as Number,
-        muted as Number,
-        divCol as Number,
-        isNight as Boolean,
-        rm as RenderMetrics
-    ) as Number {
-        dc.setColor(muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, lblY, rm.fLbl, "G", Graphics.TEXT_JUSTIFY_LEFT);
-        var cx = x + dc.getTextWidthInPixels("G", rm.fLbl) + lblGap;
-        if (session.rearGearIdx == null) {
-            dc.drawText(cx, subY, vFont, "--", Graphics.TEXT_JUSTIFY_LEFT);
-            return (cx - x) + dc.getTextWidthInPixels("--", vFont);
-        }
-        var p = resolveGearParts(session, fg, muted, isNight);
-        var fStr = p[0] as String;
-        var sep = p[1] as String;
-        var rStr = p[2] as String;
-        dc.setColor(p[3] as Number, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, fStr, Graphics.TEXT_JUSTIFY_LEFT);
-        cx += dc.getTextWidthInPixels(fStr, vFont);
-        dc.setColor(divCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, sep, Graphics.TEXT_JUSTIFY_LEFT);
-        cx += dc.getTextWidthInPixels(sep, vFont);
-        dc.setColor(p[4] as Number, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, rStr, Graphics.TEXT_JUSTIFY_LEFT);
-        return (cx - x) + dc.getTextWidthInPixels(rStr, vFont);
-    }
-
-    function drawInlineWindLvl(
-        dc as Graphics.Dc,
-        session as TelemetrySession,
-        x as Number,
-        subY as Number,
-        vFont as Graphics.FontType,
-        vBase as Number,
-        dartR as Number,
-        gap as Number,
-        fg as Number,
-        muted as Number,
-        track as Number,
-        isNight as Boolean,
-        rm as RenderMetrics
-    ) as Number {
-        var tStr = formatWindTempNum(session.weatherTempC, rm.isStatuteTemp);
-        var bStr = (session.windBeaufort != null) ? (session.windBeaufort as Number).format("%d") : "--";
-        var windCol = VectorIcons.resolveWindColor(session.windType, session.windIsRelative, session.windIsCalm, muted, isNight);
-        dc.setColor((session.weatherTempC != null) ? fg : muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(x, subY, vFont, tStr, Graphics.TEXT_JUSTIFY_LEFT);
-        var cx = x + dc.getTextWidthInPixels(tStr, vFont) + gap;
-        VectorIcons.drawWindArrowIcon(dc, cx + dartR, subY + (vBase / 2), dartR, session.windArrowDeg, windCol, session.windIsCalm, track, muted);
-        cx += (dartR * 2) + gap;
-        dc.setColor((session.windBeaufort != null && !session.windIsCalm) ? windCol : muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, bStr, Graphics.TEXT_JUSTIFY_LEFT);
-        return (cx - x) + dc.getTextWidthInPixels(bStr, vFont);
-    }
-
-    function drawInlineWindSpd(
-        dc as Graphics.Dc,
-        session as TelemetrySession,
-        x as Number,
-        subY as Number,
-        vFont as Graphics.FontType,
-        vBase as Number,
-        fg as Number,
-        muted as Number,
-        track as Number,
-        isNight as Boolean,
-        rm as RenderMetrics
-    ) as Number {
-        var tStr = formatWindTempNum(session.weatherTempC, rm.isStatuteTemp);
-        var spd = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
-        var sStr = (spd != null) ? (spd as Number).format("%d") : "--";
-        var dartR = rm.sx(4);
-        var gap = rm.sx(2);
-        var windCol = VectorIcons.resolveWindColor(session.windType, session.windIsRelative, session.windIsCalm, muted, isNight);
-        VectorIcons.drawWindArrowIcon(dc, x + dartR, subY + (vBase / 2), dartR, session.windArrowDeg, windCol, session.windIsCalm, track, muted);
-        var cx = x + (dartR * 2) + gap;
-        dc.setColor((session.weatherTempC != null) ? fg : muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, tStr, Graphics.TEXT_JUSTIFY_LEFT);
-        cx += dc.getTextWidthInPixels(tStr, vFont) + gap;
-        dc.setColor((spd != null && !session.windIsCalm) ? windCol : muted, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, subY, vFont, sStr, Graphics.TEXT_JUSTIFY_LEFT);
-        return (cx - x) + dc.getTextWidthInPixels(sStr, vFont);
-    }
-
-    // Unified 0..3 slot centered vertical-pipe row renderer (shared by Power Sub-Row & Bottom Bar)
     function drawPipedRow(
         dc as Graphics.Dc,
         isBottom as Boolean,
@@ -475,14 +447,14 @@ module MetricSlot {
     ) as Void {
         var count = isBottom ? session.bottomSlotCount : session.powerSubCount;
         if (count <= 0) { return; }
-        fillInline(isBottom ? session.bottomSlotLeft : session.powerSubLeft, session, rm, fg, muted, zoneColors, isNight, _s0);
-        if (count >= 2) { fillInline(isBottom ? session.bottomSlotMid : session.powerSubMid, session, rm, fg, muted, zoneColors, isNight, _s1); }
-        if (count >= 3) { fillInline(isBottom ? session.bottomSlotRight : session.powerSubRight, session, rm, fg, muted, zoneColors, isNight, _s2); }
+        fillCompact(isBottom ? session.bottomSlotLeft : session.powerSubLeft, session, rm, fg, muted, zoneColors, isNight, _s0);
+        if (count >= 2) { fillCompact(isBottom ? session.bottomSlotMid : session.powerSubMid, session, rm, fg, muted, zoneColors, isNight, _s1); }
+        if (count >= 3) { fillCompact(isBottom ? session.bottomSlotRight : session.powerSubRight, session, rm, fg, muted, zoneColors, isNight, _s2); }
 
         var maxRowW = isBottom ? (rm.canvasW - (rm.barMarginX * 2) - rm.sx(2)) : rm.sx(222);
         var edgeX = isBottom ? rm.barMarginX : rm.sx(10);
         var padW = rm.sx(isBottom ? 3 : 4);
-        var sufGap = rm.sx(isBottom ? 1 : 2);
+        var sufGap = rm.sx(2);
         var sepGap = rm.sx(isBottom ? 6 : 7);
         var rowY = isBottom ? rm.bottomY : rm.powerSubY;
 
@@ -498,7 +470,7 @@ module MetricSlot {
             totalW = measurePipedRow(dc, count, session, rm, vFont, lblGap, sufGap, padW, sepGap, pipeW);
         }
         if (totalW > maxRowW) {
-            vFont = rm.fLbl; vBase = rm.bLbl;
+            sufGap = rm.sx(1); vFont = rm.fLbl; vBase = rm.bLbl;
             sepGap = (sepGap > rm.sx(1)) ? (sepGap - rm.sx(1)) : rm.sx(1);
             totalW = measurePipedRow(dc, count, session, rm, vFont, lblGap, sufGap, padW, sepGap, pipeW);
         }
@@ -511,6 +483,9 @@ module MetricSlot {
         var pipeBot = y + vBase - rm.sx(1);
 
         for (var j = 0; j < count; j += 1) {
+            if ((_slotPool[j][5] as Number) > 0) {
+                drawRouteIcon(dc, _slotPool[j][4] as Number, cx + compactIconOffset(dc, _slotPool[j], lblGap, rm), y + vBase / 2, muted, rm);
+            }
             cx += drawInline(dc, _slotPool[j], session, cx, y, lblY, vFont, vBase, lblGap, sufGap, padW, fg, muted, divCol, track, isNight, rm);
             if (j + 1 < count) {
                 cx += sepGap;
@@ -548,17 +523,13 @@ module MetricSlot {
         if (mode == METRIC_GEAR) {
             return (session.rearGearIdx != null) ? EnvironmentEngine.formatGearText(session.frontGearIdx, session.frontGearMax, session.rearGearIdx, session.rearGearMax, "G") : "";
         }
-        if (mode == METRIC_WIND_LEVEL) {
-            return (session.weatherTempC != null && session.windBeaufort != null)
-                ? (formatWindTempNum(session.weatherTempC, rm.isStatuteTemp) + " B" + (session.windBeaufort as Number).format("%d")) : "";
-        }
         if (mode == METRIC_WIND_SPEED) {
             if (session.weatherTempC == null) { return ""; }
             var sp = EnvironmentEngine.toWindSpeedDisplay(session.windSpeedMps, rm.isStatuteDist);
             return formatWindTempNum(session.weatherTempC, rm.isStatuteTemp) + ((sp != null) ? (" " + (sp as Number).format("%d")) : "");
         }
         if (mode == METRIC_WPRIME && !session.wPrimeEnabled) { return ""; }
-        fillInline(mode, session, rm, 0x000000, 0x555555, LayoutMetrics.DAY_ZONE_COLORS, false, _s0);
+        fillCompact(mode, session, rm, 0x000000, 0x555555, LayoutMetrics.DAY_ZONE_COLORS, false, _s0);
         var val = _s0[2] as String;
         if (val.equals("--")) { return ""; }
         return (_s0[1] as String) + val + (_s0[3] as String);

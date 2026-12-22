@@ -188,21 +188,22 @@ module WkgTopTimeTest {
         var s = new TelemetrySession();
         s.rightLayout = MetricSlot.RIGHT_LAYOUT_1;
         s.rightSlot1 = MetricSlot.METRIC_GRADE;
-        s.rightSlot2 = MetricSlot.METRIC_WIND_LEVEL;
+        s.rightSlot2 = MetricSlot.METRIC_WIND_SPEED;
         s.rightSlot3 = MetricSlot.METRIC_LR;
         s.powerSubCount = 0;
         s.powerSubLeft = MetricSlot.METRIC_LR;
         s.bottomSlotCount = 0;
         s.bottomSlotLeft = MetricSlot.METRIC_WIND_SPEED;
-        if (s.usesMetric(MetricSlot.METRIC_WIND_LEVEL) || s.usesMetric(MetricSlot.METRIC_WIND_SPEED) || s.usesMetric(MetricSlot.METRIC_LR)) {
+        if (s.usesMetric(MetricSlot.METRIC_WIND_SPEED) || s.usesMetric(MetricSlot.METRIC_LR)) {
             logger.error("Hidden slots must NOT trigger ANT+ or Weather demand gate");
             return false;
         }
         s.rightLayout = MetricSlot.RIGHT_LAYOUT_2;
-        if (!s.usesMetric(MetricSlot.METRIC_WIND_LEVEL) || s.usesMetric(MetricSlot.METRIC_LR)) {
+        if (!s.usesMetric(MetricSlot.METRIC_WIND_SPEED) || s.usesMetric(MetricSlot.METRIC_LR)) {
             logger.error("Active slot 2 should enable Weather while hidden slot 3 stays off");
             return false;
         }
+        s.rightLayout = MetricSlot.RIGHT_LAYOUT_1;
         s.bottomSlotCount = 1;
         if (!s.usesMetric(MetricSlot.METRIC_WIND_SPEED)) {
             logger.error("Active bottomSlotLeft should enable Weather");

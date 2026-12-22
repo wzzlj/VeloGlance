@@ -9,6 +9,18 @@ import Toybox.Test;
 
 module UnifiedSlotV283Test {
     (:test)
+    function testRideEF(logger as Test.Logger) as Boolean {
+        var s = new TelemetrySession();
+        s.avgHrVal = 150;
+        if (!s.efficiencyText().equals("--")) { return false; }
+        s.powerEngine.normalizedPowerExact = 212.6d;
+        s.hrVal = 180;
+        if (!s.efficiencyText().equals("1.42")) { return false; }
+        s.avgHrVal = 0;
+        return s.efficiencyText().equals("--");
+    }
+
+    (:test)
     function testCategoryOrderExact22MetricsNoDescent(logger as Test.Logger) as Boolean {
         var order = MetricSlot.METRIC_ORDER as Array<Number>;
         var n = order.size();
@@ -22,15 +34,18 @@ module UnifiedSlotV283Test {
             logger.error("Retired ID 17 (Total Descent) must be invalid");
             return false;
         }
-        // Canonical order anchors: NP first, W' at 7, Distance at 12, Gear last
+        // Canonical order anchors: NP first, W' at 7, Distance at 13, Gear last
         var has17 = false;
         for (var i = 0; i < n; i += 1) {
             if (order[i] == 17) { has17 = true; }
         }
-        if (has17 ||
+        if (MetricSlot.isValidMetricId(20) ||
+            MetricSlot.normalizeMetricId(20, MetricSlot.METRIC_NP) != MetricSlot.METRIC_WIND_SPEED ||
+            MetricSlot.mapLegacyRightSlot(2) != MetricSlot.METRIC_WIND_SPEED ||
+            order[10] != MetricSlot.METRIC_EF || order[20] != MetricSlot.METRIC_WIND_SPEED || has17 ||
             order[0] != MetricSlot.METRIC_NP ||
             order[7] != MetricSlot.METRIC_WPRIME ||
-            order[12] != MetricSlot.METRIC_DIST ||
+            order[13] != MetricSlot.METRIC_DIST ||
             order[21] != MetricSlot.METRIC_GEAR) {
             logger.error("Unexpected METRIC_ORDER anchors");
             return false;
@@ -101,6 +116,14 @@ module UnifiedSlotV283Test {
             if (s.rightLayout != 1 || s.rightSlot1 != MetricSlot.METRIC_GRADE) {
                 ok = false;
             }
+        }
+
+        // Current settings may still contain retired ID 20 in a hidden slot.
+        Properties.setValue("rightSlot2", 20);
+        s.reloadSettings();
+        if (s.rightSlot2 != MetricSlot.METRIC_WIND_SPEED ||
+            TelemetrySession.coerceNumberProp(Properties.getValue("rightSlot2"), -1) != MetricSlot.METRIC_WIND_SPEED) {
+            ok = false;
         }
 
         Properties.setValue("settingsVersion", origVer);

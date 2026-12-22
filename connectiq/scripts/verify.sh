@@ -244,7 +244,7 @@ if settings_xml in parsed_xml:
             fail(f"settings.xml: {ck} must expose ['0', '1', '2', '3'], got {list_entries.get(ck)}")
     if list_entries.get("sparklineMode") != ["0", "1"]:
         fail(f"settings.xml: sparklineMode must expose ['0', '1'], got {list_entries.get('sparklineMode')}")
-    EXPECTED_22 = ["0", "10", "1", "3", "4", "11", "12", "2", "5", "7", "8", "9", "22", "19", "13", "14", "15", "16", "18", "20", "21", "6"]
+    EXPECTED_22 = ["0", "10", "1", "3", "4", "11", "12", "2", "5", "7", "23", "8", "9", "22", "19", "13", "14", "15", "16", "18", "21", "6"]
     for sk in ("rightSlot1", "rightSlot2", "rightSlot3", "powerSubLeft", "powerSubMid", "powerSubRight", "bottomSlotLeft", "bottomSlotMid", "bottomSlotRight"):
         if list_entries.get(sk) != EXPECTED_22:
             fail(f"settings.xml: {sk} must expose exact unified 22 entries (4 locked categories, no Descent/Blank), got {list_entries.get(sk)}")

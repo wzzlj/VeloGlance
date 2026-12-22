@@ -153,16 +153,15 @@ module VectorIcons {
         var d1 = rm.sx(1);
         var x2 = x + rm.sx(2);
         var x5 = x + rm.sx(5);
-        var x6 = x + rm.sx(6);
         var x9 = x + rm.sx(9);
-        var r = rm.sx(2);
+        var r = rm.sx(2) - (rm.canvasW >= 380 ? 1 : 0);
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x2, botY - d1, r);
         dc.fillCircle(x9, topY + d1, r);
         dc.setPenWidth(rm.sx(2));
-        dc.drawLine(x2, botY - d1, x5, midY + d1);
-        dc.drawLine(x5, midY + d1, x6, midY - d1);
-        dc.drawLine(x6, midY - d1, x9, topY + d1);
+        dc.drawLine(x2, botY - d1, x5, midY);
+        dc.drawLine(x5, midY, x5 + d1, midY);
+        dc.drawLine(x5 + d1, midY, x9, topY + d1);
         dc.setPenWidth(1);
     }
 
@@ -182,7 +181,7 @@ module VectorIcons {
         var botY = midY + halfH;
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
         fillTri(dc, x, botY, x + rm.sx(4), topY, x + rm.sx(8), botY);
-        fillTri(dc, x + rm.sx(5), botY, x + rm.sx(9), topY + rm.sx(3), x + rm.sx(12), botY);
+        fillTri(dc, x + rm.sx(6), botY, x + rm.sx(9), topY + rm.sx(2), x + rm.sx(12), botY);
     }
 
     // Lap Ascent icon (9x9px @ 246w upward triangle over lap baseline bar)
@@ -204,7 +203,7 @@ module VectorIcons {
         var botY = midY + halfH;
         var w = rm.sx(8);
         var cx = x + (w / 2);
-        var pen = (rm.canvasW >= 380) ? 2 : 1;
+        var pen = (rm.canvasW >= 380) ? 3 : 1;
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(pen);
         dc.drawLine(x, midY, cx, topY);
@@ -219,13 +218,13 @@ module VectorIcons {
         var halfH = rm.sx(4);
         var topY = midY - halfH;
         var botY = midY + halfH;
-        var poleW = (rm.canvasW >= 380) ? 2 : 1;
+        var poleW = (rm.canvasW >= 380) ? 3 : 1;
         dc.setColor(col, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(x, topY, poleW, botY - topY + 1);
         fillTri(dc, x + poleW, topY, x + rm.sx(9), topY + rm.sx(2), x + poleW, topY + rm.sx(5));
     }
 
-    // Resolves semantic wind color shared by dart arrow & wind speed/level numerals (Calm/0 -> muted gray)
+    // Resolves semantic wind color shared by dart arrow & wind speed numerals (Calm/0 -> muted gray)
     function resolveWindColor(
         windType as Number,
         isRelative as Boolean,
@@ -475,7 +474,7 @@ module VectorIcons {
         }
         var mx = x + Math.round(markRatio * w.toFloat()).toNumber();
         dc.setColor(fgCol, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(mx, y - 2, 1, h + 4);
+        dc.fillRectangle(mx, y - 2, 2, h + 4);
     }
 
     // Minimalist 0..6.0 W/kg tick rail with downward pointer triangle
@@ -490,21 +489,21 @@ module VectorIcons {
         mutedCol as Number,
         rm as RenderMetrics
     ) as Void {
-        var railH = (rm.canvasW >= 380) ? 3 : 2;
+        var railH = (rm.canvasW >= 380) ? 4 : 2;
         dc.setColor(trackCol, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(x, y, w, railH);
         // Subtle ticks at 3.0, 4.0, 5.0 W/kg
-        var tickH = rm.sx(4);
+        var tickH = rm.sx(3);
         dc.setColor(mutedCol, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(x + (w / 2), y + railH, 1, tickH);
-        dc.fillRectangle(x + ((w * 2) / 3), y + railH, 1, tickH);
-        dc.fillRectangle(x + ((w * 5) / 6), y + railH, 1, tickH);
+        dc.fillRectangle(x + (w / 2), y + railH, rm.sx(1), tickH);
+        dc.fillRectangle(x + ((w * 2) / 3), y + railH, rm.sx(1), tickH);
+        dc.fillRectangle(x + ((w * 5) / 6), y + railH, rm.sx(1), tickH);
         if (wkg != null) {
             var r = (wkg as Float) / 6.0;
             if (r < 0.0) { r = 0.0; } else if (r > 1.0) { r = 1.0; }
             var px = x + Math.round(r * w.toFloat()).toNumber();
-            var triHalf = rm.sx(4);
-            var triH = rm.sx(5);
+            var triHalf = rm.sx(3);
+            var triH = rm.sx(4);
             dc.setColor(col, Graphics.COLOR_TRANSPARENT);
             fillTri(dc, px - triHalf, y - triH, px + triHalf, y - triH, px, y);
         }
@@ -528,41 +527,10 @@ module VectorIcons {
         for (var i = 0; i < 4; i += 1) {
             var sx = x + (i * (segW + gap));
             dc.setColor((i < activeCount) ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(sx, y, segW, h, rm.sx(1));
+            dc.fillRoundedRectangle(sx, y, segW, h, rm.sx(2));
         }
     }
 
-    // Stepped Beaufort wind bars (0..12 mapped cleanly onto 5 rising vertical bars)
-    function drawWindBars(
-        dc as Graphics.Dc,
-        x as Number,
-        baseY as Number,
-        w as Number,
-        maxH as Number,
-        bft as Number?,
-        col as Number,
-        trackCol as Number,
-        rm as RenderMetrics
-    ) as Void {
-        var gap = rm.sx(2);
-        var bw = (w - (gap * 4)) / 5;
-        if (bw < 2) { bw = 2; }
-        var lit = 0;
-        if (bft != null) {
-            var b = bft as Number;
-            if (b >= 8) { lit = 5; }
-            else if (b >= 6) { lit = 4; }
-            else if (b >= 4) { lit = 3; }
-            else if (b >= 2) { lit = 2; }
-            else if (b >= 1) { lit = 1; }
-        }
-        for (var i = 0; i < 5; i += 1) {
-            var bh = ((maxH * (i + 1)) / 5);
-            if (bh < 2) { bh = 2; }
-            dc.setColor((i < lit) ? col : trackCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(x + (i * (bw + gap)), baseY - bh, bw, bh);
-        }
-    }
 
     // Electronic shifting stepped cassette graphic + optional 2x chainring indicator dots
     function drawCassetteBars(
@@ -609,9 +577,9 @@ module VectorIcons {
         for (var i = 1; i <= cogs; i += 1) {
             // Index 1 = largest climbing cog (tallest bar on left); index cogs = smallest cog (shortest bar on right)
             var t = cogs - i + 1;
-            var bh = 3 + (((maxH - 3) * t) / cogs);
+            var bh = rm.sx(4) + (((maxH - rm.sx(4)) * t) / cogs);
             dc.setColor((i == ri) ? activeCol : trackCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(ox + ((i - 1) * (barW + gap)), baseY - bh, barW, bh);
+            dc.fillRectangle(ox + ((i - 1) * (barW + gap)), baseY - bh, barW + ((i == ri && gap > 1) ? 1 : 0), bh);
         }
     }
 }

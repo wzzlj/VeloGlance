@@ -9,7 +9,7 @@
         <property id="rightLayout" type="number">1</property>
         <property id="rightSlot1" type="number">13</property>
         <property id="rightSlot2" type="number">6</property>
-        <property id="rightSlot3" type="number">20</property>
+        <property id="rightSlot3" type="number">21</property>
         <property id="powerSubCount" type="number">3</property>
         <property id="powerSubLeft" type="number">0</property>
         <property id="powerSubMid" type="number">1</property>
@@ -32,6 +32,7 @@
         <property id="qm2" type="boolean">true</property>
         <property id="qm5" type="boolean">false</property>
         <property id="qm7" type="boolean">false</property>
+        <property id="qm23" type="boolean">false</property>
         <property id="qm8" type="boolean">false</property>
         <property id="qm9" type="boolean">false</property>
         <property id="qm22" type="boolean">true</property>
@@ -41,8 +42,7 @@
         <property id="qm15" type="boolean">true</property>
         <property id="qm16" type="boolean">false</property>
         <property id="qm18" type="boolean">false</property>
-        <property id="qm20" type="boolean">true</property>
-        <property id="qm21" type="boolean">false</property>
+        <property id="qm21" type="boolean">true</property>
         <property id="qm6" type="boolean">true</property>
         <!-- Legacy properties kept read-only for lossless v2.8.1 -> v2.8.3 upgrades -->
         <property id="rightSlotTop" type="number">5</property>
@@ -106,6 +106,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -115,7 +116,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -132,6 +132,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -141,7 +142,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -158,6 +158,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -167,7 +168,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -192,6 +192,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -201,7 +202,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -218,6 +218,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -227,7 +228,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -244,6 +244,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -253,7 +254,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -284,6 +284,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -293,7 +294,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -310,6 +310,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -319,7 +320,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -336,6 +336,7 @@
                 <listEntry value="2">@Strings.MetricWPrime</listEntry>
                 <listEntry value="5">@Strings.MetricLr</listEntry>
                 <listEntry value="7">@Strings.MetricIf</listEntry>
+                <listEntry value="23">@Strings.MetricEf</listEntry>
                 <listEntry value="8">@Strings.MetricTss</listEntry>
                 <listEntry value="9">@Strings.MetricCal</listEntry>
                 <listEntry value="22">@Strings.MetricDist</listEntry>
@@ -345,7 +346,6 @@
                 <listEntry value="15">@Strings.MetricAltitude</listEntry>
                 <listEntry value="16">@Strings.MetricLapAscent</listEntry>
                 <listEntry value="18">@Strings.MetricVam</listEntry>
-                <listEntry value="20">@Strings.MetricWindLevel</listEntry>
                 <listEntry value="21">@Strings.MetricWindSpeed</listEntry>
                 <listEntry value="6">@Strings.MetricGear</listEntry>
             </settingConfig>
@@ -367,6 +367,7 @@
             <setting propertyKey="@Properties.qm2" title="@Strings.MetricWPrime"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm5" title="@Strings.MetricLr"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm7" title="@Strings.MetricIf"><settingConfig type="boolean"/></setting>
+            <setting propertyKey="@Properties.qm23" title="@Strings.MetricEf"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm8" title="@Strings.MetricTss"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm9" title="@Strings.MetricCal"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm22" title="@Strings.MetricDist"><settingConfig type="boolean"/></setting>
@@ -376,7 +377,6 @@
             <setting propertyKey="@Properties.qm15" title="@Strings.MetricAltitude"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm16" title="@Strings.MetricLapAscent"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm18" title="@Strings.MetricVam"><settingConfig type="boolean"/></setting>
-            <setting propertyKey="@Properties.qm20" title="@Strings.MetricWindLevel"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm21" title="@Strings.MetricWindSpeed"><settingConfig type="boolean"/></setting>
             <setting propertyKey="@Properties.qm6" title="@Strings.MetricGear"><settingConfig type="boolean"/></setting>
         </group>

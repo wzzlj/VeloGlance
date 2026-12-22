@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Toybox.Lang、Toybox.Math、Toybox.Time 与 Toybox.Weather 提供气象缓存、观测时效校验、三角角度转换与数值清洗
-// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、蒲福风级、无风 0 级判定及零分配电变/IF/TSS/体重/功体比/%FTP 纯函数
+// [OUTPUT]: 导出 EnvironmentEngine 类，提供回绕免疫 60s 天气/风向/风速缓存（2h 时效保护）、静风判定及零分配电变/IF/TSS/体重/功体比/%FTP 纯函数
 // [POS]: connectiq/source 的环境气象与派生指标辅助引擎，由 TelemetrySession 持有，零 Graphics/WatchUi 依赖
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -21,7 +21,6 @@ class EnvironmentEngine {
     public var tempC as Float? = null;
     public var windBearingDeg as Number? = null;
     public var windSpeedMps as Float? = null;
-    public var windBeaufort as Number? = null;
     public var windIsCalm as Boolean = false;
     public var relWindDeg as Number? = null;
     public var windArrowDeg as Number? = null;
@@ -44,7 +43,6 @@ class EnvironmentEngine {
         tempC = null;
         windBearingDeg = null;
         windSpeedMps = null;
-        windBeaufort = null;
         windIsCalm = false;
     }
 
@@ -110,7 +108,6 @@ class EnvironmentEngine {
             } else {
                 windSpeedMps = null;
             }
-            windBeaufort = toBeaufortScale(windSpeedMps);
             windIsCalm = (windSpeedMps != null && (windSpeedMps as Float) < 0.3);
         } catch (e) {
             // Clear stale weather cache on error so expired readings never masquerade as live
@@ -158,26 +155,6 @@ class EnvironmentEngine {
         if (relDeg <= 45 || relDeg >= 315) { return WIND_HEAD; }
         if (relDeg >= 135 && relDeg <= 225) { return WIND_TAIL; }
         return WIND_CROSS;
-    }
-
-    // WMO Beaufort scale (0..12) from m/s windSpeed; <0.3 m/s = Calm (Level 0)
-    static function toBeaufortScale(mps as Float?) as Number? {
-        if (mps == null) { return null; }
-        var v = mps as Float;
-        if (v != v || v < 0.0) { return null; }
-        if (v < 0.3)  { return 0; }
-        if (v < 1.6)  { return 1; }
-        if (v < 3.4)  { return 2; }
-        if (v < 5.5)  { return 3; }
-        if (v < 8.0)  { return 4; }
-        if (v < 10.8) { return 5; }
-        if (v < 13.9) { return 6; }
-        if (v < 17.2) { return 7; }
-        if (v < 20.8) { return 8; }
-        if (v < 24.5) { return 9; }
-        if (v < 28.5) { return 10; }
-        if (v < 32.7) { return 11; }
-        return 12;
     }
 
     // Converts m/s windSpeed to rounded integer km/h (Metric) or mph (Statute)

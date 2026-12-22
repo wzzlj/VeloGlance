@@ -16,7 +16,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
         Rez.Strings.MetricTss, Rez.Strings.MetricCal, Rez.Strings.MetricAp, Rez.Strings.MetricWkg,
         Rez.Strings.MetricPctFtp, Rez.Strings.MetricGrade, Rez.Strings.MetricAscent, Rez.Strings.MetricAltitude,
         Rez.Strings.MetricLapAscent, Rez.Strings.MetricAscent, Rez.Strings.MetricVam, Rez.Strings.MetricDest,
-        Rez.Strings.MetricWindLevel, Rez.Strings.MetricWindSpeed, Rez.Strings.MetricDist
+        Rez.Strings.MetricWindSpeed, Rez.Strings.MetricWindSpeed, Rez.Strings.MetricDist, Rez.Strings.MetricEf
     ];
 
     private var _itemCount as Number = 0;
@@ -48,7 +48,7 @@ class VeloGlanceSettingsMenu extends WatchUi.Menu2 {
             var rLayout = TelemetrySession.resolveBoundedProp("rightLayout", 1, 1, 3);
             pushMetric(Rez.Strings.RightSlot1Title, "rightSlot1", MetricSlot.METRIC_GRADE, :rightSlot1);
             if (rLayout >= 2) { pushMetric(Rez.Strings.RightSlot2Title, "rightSlot2", MetricSlot.METRIC_GEAR, :rightSlot2); }
-            if (rLayout >= 3) { pushMetric(Rez.Strings.RightSlot3Title, "rightSlot3", MetricSlot.METRIC_WIND_LEVEL, :rightSlot3); }
+            if (rLayout >= 3) { pushMetric(Rez.Strings.RightSlot3Title, "rightSlot3", MetricSlot.METRIC_WIND_SPEED, :rightSlot3); }
 
             var pCount0 = TelemetrySession.resolveBoundedProp("powerSubCount", 3, 0, 3);
             pushItem(Rez.Strings.PowerSubCountTitle, formatCountLabel(pCount0), :powerSubCount);
@@ -374,7 +374,7 @@ class VeloGlanceSettingsDelegate extends WatchUi.Menu2InputDelegate {
         var defId = MetricSlot.METRIC_NP;
         if (id == :rightSlot1)          { key = "rightSlot1";      defId = MetricSlot.METRIC_GRADE; }
         else if (id == :rightSlot2)     { key = "rightSlot2";      defId = MetricSlot.METRIC_GEAR; }
-        else if (id == :rightSlot3)     { key = "rightSlot3";      defId = MetricSlot.METRIC_WIND_LEVEL; }
+        else if (id == :rightSlot3)     { key = "rightSlot3";      defId = MetricSlot.METRIC_WIND_SPEED; }
         else if (id == :powerSubLeft)   { key = "powerSubLeft";    defId = MetricSlot.METRIC_NP; }
         else if (id == :powerSubMid)    { key = "powerSubMid";     defId = MetricSlot.METRIC_LP; }
         else if (id == :powerSubRight)  { key = "powerSubRight";   defId = MetricSlot.METRIC_WPRIME; }
